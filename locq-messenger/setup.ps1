@@ -231,7 +231,16 @@ function Build-And-Test {
             Get-Process -Name "locq_bt_win" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $csc = Get-ChildItem "C:\Windows\Microsoft.NET\Framework64\v4*\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($csc) {
-                & $csc.FullName /nologo /optimize /out:"priv\locq_bt_win.exe" "native\locq_bt_win.cs"
+                $fx = Split-Path $csc.FullName -Parent
+                $wm = "C:\Windows\System32\WinMetadata"
+                & $csc.FullName /nologo /optimize /out:"priv\locq_bt_win.exe" `
+                    /r:"$fx\System.Runtime.dll" `
+                    /r:"$fx\System.Runtime.InteropServices.WindowsRuntime.dll" `
+                    /r:"$fx\System.Runtime.WindowsRuntime.dll" `
+                    /r:"$wm\Windows.Devices.winmd" `
+                    /r:"$wm\Windows.Foundation.winmd" `
+                    /r:"$wm\Windows.Storage.winmd" `
+                    "native\locq_bt_win.cs"
                 if ($LASTEXITCODE -eq 0) { Write-Ok "Compiled native Windows Bluetooth port (priv\locq_bt_win.exe)." }
             } else {
                 Write-Warn "csc.exe not found; skipping native Windows Bluetooth port."

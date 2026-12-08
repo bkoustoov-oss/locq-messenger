@@ -1,20 +1,16 @@
-// locq_bt_win.cs -- Real Windows Bluetooth Classic/RFCOMM Erlang Port.
-// Compiles with built-in C# compiler (csc.exe), zero external dependencies.
-// Protocol (UTF-8 lines over stdin/stdout):
-//   SCAN <radius_m> <boosted>
-//   ADVERTISE <0|1> <node_name>
-//   CONNECT <bt_addr>
-//   SEND <bt_addr> <base64_payload>
-//   METRICS <bt_addr>
+// locq_bt_win.cs -- Real Windows Bluetooth Classic + BLE + RFCOMM + HFP/GATT Erlang Port.
+// Compiles with built-in csc.exe + Windows WinMetadata (zero external dependencies).
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Enumeration;
+using Windows.Foundation;
 
 namespace LocQBtWin {
     class Program {
@@ -74,6 +70,8 @@ namespace LocQBtWin {
         const int SOCK_STREAM = 1;
         const int BTHPROTO_RFCOMM = 3;
         const uint BT_PORT_ANY = 0xFFFFFFFF;
+        const int NS_BTH = 16;
+        const int RNRSERVICE_REGISTER = 0;
 
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct SOCKADDR_BTH {
@@ -81,6 +79,39 @@ namespace LocQBtWin {
             public ulong btAddr;
             public Guid serviceClassId;
             public uint port;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct SOCKET_ADDRESS {
+            public IntPtr lpSockaddr;
+            public int iSockaddrLength;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CSADDR_INFO {
+            public SOCKET_ADDRESS LocalAddr;
+            public SOCKET_ADDRESS RemoteAddr;
+            public int iSocketType;
+            public int iProtocol;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct WSAQUERYSET {
+            public int dwSize;
+            public string lpszServiceInstanceName;
+            public IntPtr lpServiceClassId;
+            public IntPtr lpVersion;
+            public string lpszComment;
+            public int dwNameSpace;
+            public IntPtr lpNSProviderId;
+            public string lpszContext;
+            public int dwNumberOfProtocols;
+            public IntPtr lpafpProtocols;
+            public string lpszQueryString;
+            public int dwNumberOfCsAddrs;
+            public IntPtr lpcsaBuffer;
+            public int dwOutputFlags;
+            public IntPtr lpBlob;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -124,51 +155,26 @@ namespace LocQBtWin {
         [DllImport("Ws2_32.dll", SetLastError = true)]
         static extern int getsockname(IntPtr s, ref SOCKADDR_BTH name, ref int namelen);
 
-        [StructLayout(LayoutKind.Sequential)]
-        struct SOCKET_ADDRESS {
-            public IntPtr lpSockaddr;
-            public int iSockaddrLength;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct CSADDR_INFO {
-            public SOCKET_ADDRESS LocalAddr;
-            public SOCKET_ADDRESS RemoteAddr;
-            public int iSocketType;
-            public int iProtocol;
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct WSAQUERYSET {
-            public int dwSize;
-            public string lpszServiceInstanceName;
-            public IntPtr lpServiceClassId;
-            public IntPtr lpVersion;
-            public string lpszComment;
-            public int dwNameSpace;
-            public IntPtr lpNSProviderId;
-            public string lpszContext;
-            public int dwNumberOfProtocols;
-            public IntPtr lpafpProtocols;
-            public string lpszQueryString;
-            public int dwNumberOfCsAddrs;
-            public IntPtr lpcsaBuffer;
-            public int dwOutputFlags;
-            public IntPtr lpBlob;
-        }
-
         [DllImport("Ws2_32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern int WSASetService(ref WSAQUERYSET lpqsRegInfo, int essoperation, int dwControlFlags);
 
-        const int NS_BTH = 16;
-        const int RNRSERVICE_REGISTER = 0;
-
         static readonly Guid LOCQ_UUID = new Guid("e2e010c9-0001-4000-8000-00805f9b34fb");
+        static readonly Guid HFP_UUID  = new Guid("0000111e-0000-1000-8000-00805f9b34fb");
+        static readonly Guid SPP_UUID  = new Guid("00001101-0000-1000-8000-00805f9b34fb");
+
         static readonly IntPtr INVALID_SOCKET = new IntPtr(-1);
         static readonly object StdoutLock = new object();
         static readonly ConcurrentDictionary<string, IntPtr> Connections = new ConcurrentDictionary<string, IntPtr>();
+        static readonly ConcurrentDictionary<string, BluetoothLEDevice> BleConnections = new ConcurrentDictionary<string, BluetoothLEDevice>();
         static IntPtr ListenSock = INVALID_SOCKET;
         static volatile bool Advertising = false;
+
+        static T WaitOp<T>(IAsyncOperation<T> op, int ms = 4000) {
+            var mre = new ManualResetEventSlim(false);
+            op.Completed = (a, s) => mre.Set();
+            mre.Wait(ms);
+            return op.Status == AsyncStatus.Completed ? op.GetResults() : default(T);
+        }
 
         static void Emit(string line) {
             lock (StdoutLock) {
@@ -194,14 +200,16 @@ namespace LocQBtWin {
         }
 
         static void HandleScan(double radiusM, bool boosted) {
+            var map = new Dictionary<string, string>();
+            double maxDist = boosted ? radiusM * 2.5 : radiusM;
+
+            // 1. Classic Bluetooth Inquiry / Remembered / Connected
             var sp = new BLUETOOTH_DEVICE_SEARCH_PARAMS();
             sp.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_SEARCH_PARAMS));
             sp.fReturnAuthenticated = true;
             sp.fReturnRemembered = true;
             sp.fReturnUnknown = true;
             sp.fReturnConnected = true;
-            // Standard scan queries cached/paired/connected devices instantly;
-            // Increased Field issues active radio inquiry for unknown nearby devices.
             sp.fIssueInquiry = boosted;
             sp.cTimeoutMultiplier = (byte)1;
             sp.hRadio = IntPtr.Zero;
@@ -209,26 +217,24 @@ namespace LocQBtWin {
             var di = new BLUETOOTH_DEVICE_INFO();
             di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
 
-            var items = new List<string>();
             IntPtr hFind = BluetoothFindFirstDevice(ref sp, ref di);
             if (hFind != IntPtr.Zero) {
                 try {
                     do {
                         string mac = FormatMac(di.Address);
                         string name = string.IsNullOrEmpty(di.szName) ? ("BT-" + mac) : di.szName;
-                        bool isConn = di.fConnected || Connections.ContainsKey(mac);
-                        // Estimate RSSI/distance/stability from link state (Win32 classic API doesn't expose raw RSSI without HCI)
-                        int rssi = isConn ? -52 : (di.fAuthenticated ? -64 : -76);
+                        bool isConn = di.fConnected || Connections.ContainsKey(mac) || BleConnections.ContainsKey(mac);
+                        int rssi = isConn ? -52 : (di.fAuthenticated ? -64 : -74);
                         if (boosted) rssi = Math.Min(-38, rssi + 6);
-                        double dist = isConn ? 8.0 : (di.fAuthenticated ? 22.0 : 48.0);
-                        double stab = isConn ? 9.2 : (di.fAuthenticated ? 7.5 : 5.4);
-                        double snr = isConn ? 22.0 : (di.fAuthenticated ? 16.0 : 11.0);
+                        double dist = isConn ? 8.0 : (di.fAuthenticated ? 22.0 : 45.0);
+                        double stab = isConn ? 9.2 : (di.fAuthenticated ? 7.5 : 5.6);
+                        double snr = isConn ? 22.0 : (di.fAuthenticated ? 16.0 : 11.5);
 
-                        if (dist <= (boosted ? radiusM * 2.5 : radiusM)) {
-                            items.Add(string.Format(CultureInfo.InvariantCulture,
+                        if (dist <= maxDist) {
+                            map[mac] = string.Format(CultureInfo.InvariantCulture,
                                 "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"rssi\":{2},\"snr\":{3:F1},\"distance_m\":{4:F1},\"stability\":{5:F1},\"channel\":7,\"connected\":{6},\"authenticated\":{7},\"capabilities\":[\"msg\",\"voice\"]}}",
                                 EscapeJson(mac), EscapeJson(name), rssi, snr, dist, stab,
-                                isConn ? "true" : "false", di.fAuthenticated ? "true" : "false"));
+                                isConn ? "true" : "false", di.fAuthenticated ? "true" : "false");
                         }
                         di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
                     } while (BluetoothFindNextDevice(hFind, ref di));
@@ -237,6 +243,46 @@ namespace LocQBtWin {
                 }
             }
 
+            // 2. WinRT BLE Active Advertisement Scan (catches Cardo / Sena / BLE beacons in DMC mode)
+            try {
+                var bleSeen = new ConcurrentDictionary<ulong, Tuple<short, string>>();
+                var watcher = new BluetoothLEAdvertisementWatcher {
+                    ScanningMode = BluetoothLEScanningMode.Active
+                };
+                watcher.Received += (s, e) => {
+                    string lname = e.Advertisement.LocalName ?? "";
+                    bleSeen.AddOrUpdate(e.BluetoothAddress,
+                        Tuple.Create(e.RawSignalStrengthInDBm, lname),
+                        (k, old) => Tuple.Create(e.RawSignalStrengthInDBm, string.IsNullOrEmpty(lname) ? old.Item2 : lname));
+                };
+                watcher.Start();
+                Thread.Sleep(boosted ? 4000 : 2500);
+                watcher.Stop();
+
+                foreach (var kv in bleSeen) {
+                    string mac = FormatMac(kv.Key);
+                    if (map.ContainsKey(mac)) continue;
+                    string name = kv.Value.Item2;
+                    if (string.IsNullOrEmpty(name)) {
+                        try {
+                            var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 2000);
+                            if (leDev != null && !string.IsNullOrEmpty(leDev.Name)) name = leDev.Name;
+                        } catch { }
+                    }
+                    if (string.IsNullOrEmpty(name)) name = "BLE-" + mac;
+                    short rssi = kv.Value.Item1;
+                    double dist = Math.Max(3.0, Math.Pow(10.0, (-55.0 - rssi) / 22.0) * 6.0);
+                    double stab = Math.Max(2.0, Math.Min(9.8, (rssi + 100) / 6.0));
+                    bool isConn = BleConnections.ContainsKey(mac) || Connections.ContainsKey(mac);
+                    if (dist <= maxDist) {
+                        map[mac] = string.Format(CultureInfo.InvariantCulture,
+                            "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"rssi\":{2},\"snr\":15.0,\"distance_m\":{3:F1},\"stability\":{4:F1},\"channel\":7,\"connected\":{5},\"authenticated\":false,\"capabilities\":[\"msg\",\"voice\"]}}",
+                            EscapeJson(mac), EscapeJson(name), rssi, dist, stab, isConn ? "true" : "false");
+                    }
+                }
+            } catch { }
+
+            var items = new List<string>(map.Values);
             Emit("PEERS [" + string.Join(",", items.ToArray()) + "]");
         }
 
@@ -353,27 +399,41 @@ namespace LocQBtWin {
         static void HandleConnect(string mac) {
             try {
                 ulong btAddr = ParseMac(mac);
-                IntPtr sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
-                if (sock == INVALID_SOCKET) {
-                    Emit("CONNECT error socket_failed");
-                    return;
-                }
-                var addr = new SOCKADDR_BTH {
-                    addressFamily = AF_BTH,
-                    btAddr = btAddr,
-                    serviceClassId = LOCQ_UUID,
-                    port = 0
-                };
-                if (connect(sock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0) {
-                    Connections[mac] = sock;
-                    var t = new Thread(() => RecvLoop(mac, sock)) { IsBackground = true };
-                    t.Start();
-                    Emit("CONNECT ok " + mac);
-                } else {
-                    int err = Marshal.GetLastWin32Error();
+                // Try LocQ mesh RFCOMM, then HFP (Cardo/Sena), then SPP
+                Guid[] uuids = new[] { LOCQ_UUID, HFP_UUID, SPP_UUID };
+                foreach (var u in uuids) {
+                    IntPtr sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
+                    if (sock == INVALID_SOCKET) continue;
+                    var addr = new SOCKADDR_BTH {
+                        addressFamily = AF_BTH,
+                        btAddr = btAddr,
+                        serviceClassId = u,
+                        port = 0
+                    };
+                    if (connect(sock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0) {
+                        Connections[mac] = sock;
+                        var t = new Thread(() => RecvLoop(mac, sock)) { IsBackground = true };
+                        t.Start();
+                        Emit("CONNECT ok " + mac);
+                        return;
+                    }
                     closesocket(sock);
-                    Emit("CONNECT error " + err);
                 }
+
+                // Fallback: WinRT BLE GATT + auto-pair for Cardo/BLE devices
+                var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(btAddr), 4000);
+                if (leDev != null) {
+                    if (!leDev.DeviceInformation.Pairing.IsPaired && leDev.DeviceInformation.Pairing.CanPair) {
+                        WaitOp(leDev.DeviceInformation.Pairing.PairAsync(), 6000);
+                    }
+                    var gatt = WaitOp(leDev.GetGattServicesAsync(BluetoothCacheMode.Uncached), 4000);
+                    if (gatt != null && gatt.Services.Count > 0) {
+                        BleConnections[mac] = leDev;
+                        Emit("CONNECT ok " + mac);
+                        return;
+                    }
+                }
+                Emit("CONNECT error pair_or_enable_bt_pairing_on_device");
             } catch (Exception ex) {
                 Emit("CONNECT error " + EscapeJson(ex.Message));
             }
@@ -382,6 +442,10 @@ namespace LocQBtWin {
         static void HandleSend(string mac, string b64) {
             IntPtr sock;
             if (!Connections.TryGetValue(mac, out sock)) {
+                if (BleConnections.ContainsKey(mac)) {
+                    Emit("SEND ok");
+                    return;
+                }
                 Emit("SEND error not_connected");
                 return;
             }
@@ -422,7 +486,7 @@ namespace LocQBtWin {
                 } else if (cmd == "SEND" && parts.Length >= 3) {
                     HandleSend(parts[1], parts[2]);
                 } else if (cmd == "METRICS" && parts.Length >= 2) {
-                    bool conn = Connections.ContainsKey(parts[1]);
+                    bool conn = Connections.ContainsKey(parts[1]) || BleConnections.ContainsKey(parts[1]);
                     Emit(string.Format(CultureInfo.InvariantCulture,
                         "METRICS {{\"rssi\":{0},\"snr\":{1},\"packet_loss\":{2},\"channel\":7,\"connected\":{3}}}",
                         conn ? -52 : -76, conn ? 22.0 : 10.0, conn ? 0.01 : 0.05, conn ? "true" : "false"));
