@@ -9,7 +9,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Foundation;
+using Windows.Storage.Streams;
 
 namespace LocQBtWin {
     class Program {
@@ -177,28 +179,70 @@ namespace LocQBtWin {
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ");
         }
 
-        static string ClassifyRxTx(string name, uint cod, bool authenticated, bool hasLocqUuid) {
+        static bool IsExcludedNonComms(string name, uint cod) {
             string l = (name ?? "").ToLowerInvariant();
+            string[] bad = new[] {
+                "tv", "bravia", "webos", "tizen", "chromecast", "firetv", "roku",
+                "android tv", "mi tv", "oneplus tv", "monitor", "projector",
+                "printer", "watch", "mi band", "amazfit", "fitbit", "tile", "airtag", "beacon"
+            };
+            foreach (var b in bad) {
+                if (l.Contains(b)) return true;
+            }
+            uint major = (cod >> 8) & 0x1F;
+            uint minor = (cod >> 2) & 0x3F;
+            // Exclude Audio/Video TV (0x0E), Video Display (0x0F), Set-Top Box (0x09), VCR (0x0B), Camcorder (0x0D)
+            if (major == 0x04 && (minor == 0x0E || minor == 0x0F || minor == 0x09 || minor == 0x0B || minor == 0x0D)) {
+                return true;
+            }
+            return false;
+        }
+
+        static string ClassifyRxTx(string name, string mfgName, uint cod, bool authenticated, bool hasLocqUuid) {
+            if (IsExcludedNonComms(name, cod)) return null;
+            string l = ((name ?? "") + " " + (mfgName ?? "")).ToLowerInvariant();
             if (l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") ||
                 l.Contains("sena") || l.Contains("20s") || l.Contains("30k") || l.Contains("50s") || l.Contains("50r") ||
-                l.Contains("spider") || l.Contains("interphone") || l.Contains("lexin") || l.Contains("freedconn")) {
+                l.Contains("spider") || l.Contains("interphone") || l.Contains("lexin") || l.Contains("freedconn") || l.Contains("n-com")) {
                 return "intercom_dmc";
             }
             if (hasLocqUuid || l.Contains("locq")) {
                 return "locq_mesh";
             }
             uint major = (cod >> 8) & 0x1F;
-            // Major Class 0x04 = Audio/Video (headsets, headphones, speakers w/ mic)
+            // Major Class 0x04 = Audio/Video headsets, headphones, speakers w/ mic (not TV)
             if (major == 0x04 || l.Contains("srs-") || l.Contains("mdr-") || l.Contains("wh-") || l.Contains("wf-") ||
-                l.Contains("sony") || l.Contains("buds") || l.Contains("airpods") || l.Contains("jabra") ||
-                l.Contains("headset") || l.Contains("ear")) {
+                l.Contains("buds") || l.Contains("airpods") || l.Contains("jabra") || l.Contains("headset") || l.Contains("ear")) {
                 return "audio_headset";
             }
-            // Paired/authenticated Phones or PCs can act as LocQ Mesh relays
             if (authenticated && (major == 0x01 || major == 0x02)) {
                 return "locq_mesh";
             }
-            return null; // Reject unrelated BT/BLE noise
+            return null;
+        }
+
+        static string ReadGattManufacturerAndName(BluetoothLEDevice leDev, ref string name) {
+            string mfg = "";
+            try {
+                if (string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(leDev.Name)) name = leDev.Name;
+                var gatt = WaitOp(leDev.GetGattServicesAsync(BluetoothCacheMode.Uncached), 2000);
+                if (gatt == null) return mfg;
+                foreach (var srv in gatt.Services) {
+                    if (srv.Uuid == GattServiceUuids.DeviceInformation) {
+                        var ch = WaitOp(srv.GetCharacteristicsForUuidAsync(GattCharacteristicUuids.ManufacturerNameString), 1500);
+                        if (ch != null && ch.Characteristics.Count > 0) {
+                            var rv = WaitOp(ch.Characteristics[0].ReadValueAsync(BluetoothCacheMode.Uncached), 1500);
+                            if (rv != null && rv.Value != null && rv.Value.Length > 0) {
+                                var dr = DataReader.FromBuffer(rv.Value);
+                                byte[] b = new byte[rv.Value.Length];
+                                dr.ReadBytes(b);
+                                mfg = System.Text.Encoding.UTF8.GetString(b).Replace("\0", "").Trim();
+                            }
+                        }
+                    }
+                }
+            } catch { }
+            return mfg;
         }
 
         static void HandleScan(double radiusM, bool boosted) {
@@ -224,7 +268,7 @@ namespace LocQBtWin {
                     do {
                         string mac = FormatMac(di.Address);
                         string name = string.IsNullOrEmpty(di.szName) ? ("BT-" + mac) : di.szName;
-                        string cat = ClassifyRxTx(name, di.ulClassofDevice, di.fAuthenticated, false);
+                        string cat = ClassifyRxTx(name, "", di.ulClassofDevice, di.fAuthenticated, false);
                         if (cat == null) {
                             di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
                             continue;
@@ -245,32 +289,44 @@ namespace LocQBtWin {
                 }
             }
 
-            // 2. WinRT BLE Scan (only named Cardo/Sena/Intercom/Audio/LocQ devices — drops unnamed beacons)
+            // 2. WinRT BLE 5.0 Extended Scan (merges ScanResponse + GATT Manufacturer 0x2A29 to identify Cardo/Sena)
             try {
                 var bleSeen = new ConcurrentDictionary<ulong, Tuple<short, string, bool>>();
-                var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
+                var watcher = new BluetoothLEAdvertisementWatcher {
+                    ScanningMode = BluetoothLEScanningMode.Active,
+                    AllowExtendedAdvertisements = true
+                };
                 watcher.Received += (s, e) => {
+                    bool isMsftBeacon = false;
+                    foreach (var md in e.Advertisement.ManufacturerData) {
+                        if (md.CompanyId == 0x0006) isMsftBeacon = true;
+                    }
+                    if (isMsftBeacon) return;
                     string lname = e.Advertisement.LocalName ?? "";
                     bool hasLocq = false;
                     foreach (var u in e.Advertisement.ServiceUuids) {
                         if (u == LOCQ_UUID) hasLocq = true;
                     }
-                    if (!string.IsNullOrEmpty(lname) || hasLocq) {
-                        bleSeen[e.BluetoothAddress] = Tuple.Create(e.RawSignalStrengthInDBm, lname, hasLocq);
-                    }
+                    bleSeen.AddOrUpdate(e.BluetoothAddress,
+                        Tuple.Create(e.RawSignalStrengthInDBm, lname, hasLocq),
+                        (k, old) => Tuple.Create(
+                            e.RawSignalStrengthInDBm,
+                            string.IsNullOrEmpty(lname) ? old.Item2 : lname,
+                            old.Item3 || hasLocq));
                 };
                 watcher.Start();
-                Thread.Sleep(boosted ? 3500 : 2000);
+                Thread.Sleep(boosted ? 4000 : 2500);
                 watcher.Stop();
 
                 foreach (var kv in bleSeen) {
                     string mac = FormatMac(kv.Key);
                     string name = kv.Value.Item2;
-                    if (string.IsNullOrEmpty(name)) {
-                        var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 1500);
-                        if (leDev != null && !string.IsNullOrEmpty(leDev.Name)) name = leDev.Name;
+                    string mfgName = "";
+                    if (kv.Value.Item1 > -85) {
+                        var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 2000);
+                        if (leDev != null) mfgName = ReadGattManufacturerAndName(leDev, ref name);
                     }
-                    string cat = ClassifyRxTx(name, 0, false, kv.Value.Item3);
+                    string cat = ClassifyRxTx(name, mfgName, 0, false, kv.Value.Item3);
                     if (cat == null) continue;
                     string key = cat + "|" + name + "|" + mac;
                     if (items.ContainsKey(key)) continue;
@@ -380,7 +436,7 @@ namespace LocQBtWin {
                 byte[] tmp = new byte[count - off];
                 int n = recv(sock, tmp, count - off, 0);
                 if (n <= 0) return false;
-                Buffer.BlockCopy(tmp, 0, buf, off, n);
+                System.Buffer.BlockCopy(tmp, 0, buf, off, n);
                 off += n;
             }
             return true;
@@ -450,7 +506,7 @@ namespace LocQBtWin {
             frame[1] = (byte)((payload.Length >> 16) & 0xFF);
             frame[2] = (byte)((payload.Length >> 8) & 0xFF);
             frame[3] = (byte)(payload.Length & 0xFF);
-            Buffer.BlockCopy(payload, 0, frame, 4, payload.Length);
+            System.Buffer.BlockCopy(payload, 0, frame, 4, payload.Length);
             Emit(send(sock, frame, frame.Length, 0) == frame.Length ? "SEND ok" : "SEND error tx_failed");
         }
 

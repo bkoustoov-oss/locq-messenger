@@ -16,6 +16,16 @@ let lastPeersDigest = '';
 
 const $ = (id) => document.getElementById(id);
 
+// 4-Screen Tab Switcher
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    btn.classList.add('active');
+    $(btn.dataset.tab).classList.add('active');
+  });
+});
+
 async function api(path, method = 'GET', body = null) {
   const opts = { method, headers: {} };
   if (body !== null) {
@@ -157,6 +167,41 @@ $('scanBtn').addEventListener('click', async () => {
     $('scanBtn').textContent = 'Scan & Auto-Sync';
   }
 });
+
+$('scanDmcChBtn').addEventListener('click', async () => {
+  await api('/api/dmc/scan', 'POST', {});
+  speakConfirmation('DMC channels scanned');
+  await refreshState();
+});
+
+$('hugeTestBtn').addEventListener('click', async () => {
+  $('hugeTestBtn').disabled = true;
+  $('hugeTestBtn').textContent = 'Seeding 25 Riders...';
+  try {
+    const res = await api('/api/test/huge', 'POST', {});
+    speakConfirmation(`Huge mesh ready with ${res.total_riders} riders`);
+    await refreshState();
+  } finally {
+    $('hugeTestBtn').disabled = false;
+    $('hugeTestBtn').textContent = 'Huge Test Mesh (25 Riders)';
+  }
+});
+
+window.joinDmcChan = async (ch) => {
+  dmcChannel = ch;
+  $('dmcChannelDisplay').textContent = `CH ${String(ch).padStart(2, '0')}`;
+  await api('/api/dmc/join', 'POST', { channel: ch });
+  await startMic();
+  speakConfirmation(`Joined DMC channel ${ch}`);
+  await refreshState();
+};
+
+window.joinOpenMeshChan = async (ch) => {
+  await api('/api/open_mesh/join', 'POST', { channel: ch });
+  await startMic();
+  speakConfirmation(`Joined Open Mesh channel ${ch}`);
+  await refreshState();
+};
 
 $('autoReconnectBtn').addEventListener('click', async () => {
   const res = await api('/api/vault/autoconnect', 'POST', {});
@@ -376,7 +421,26 @@ async function refreshState() {
 
     voiceState = s.voice;
     audioState = s.audio || {};
-    $('voiceMode').textContent = s.voice.mode.toUpperCase();
+    const dmc = s.dmc || {};
+    $('voiceMode').textContent = `${(dmc.mode || s.voice.mode).toUpperCase()} CH ${dmc.channel || s.voice.dmc_channel}`;
+
+    // Render DMC Channel Scanner Grid (1..15)
+    const channels = dmc.channels || [];
+    $('dmcChannelGrid').innerHTML = channels.map((c) => {
+      const isAct = dmc.mode === 'dmc' && dmc.channel === c.channel;
+      return `<div class="ch-tile ${isAct ? 'active' : (c.jammed ? 'jammed' : '')}" onclick="joinDmcChan(${c.channel})">
+        <strong>CH ${String(c.channel).padStart(2, '0')}</strong><br>
+        <span class="muted">${c.quality}% RF &bull; ${c.active_riders} riders</span>
+      </div>`;
+    }).join('');
+
+    // Render Open Mesh Grid (1..9)
+    $('openMeshGrid').innerHTML = [1,2,3,4,5,6,7,8,9].map((ch) => {
+      const isAct = dmc.mode === 'open_mesh' && dmc.open_mesh_channel === ch;
+      return `<div class="ch-tile ${isAct ? 'active' : ''}" onclick="joinOpenMeshChan(${ch})">
+        <strong>OPEN ${ch}</strong><br><span class="muted">Public Mesh</span>
+      </div>`;
+    }).join('');
     $('muteBtn').textContent = s.voice.muted ? 'Mic: MUTED' : 'Mic: LIVE';
     $('pttBtn').textContent = s.voice.ptt ? 'Mode: PTT' : 'Mode: VOX';
     $('pttHoldBtn').style.display = s.voice.ptt ? 'inline-block' : 'none';

@@ -19,6 +19,7 @@ start() ->
     _ = locq_voicecall:start(),
     _ = locq_vault:start(),
     _ = locq_audio:start(),
+    _ = locq_dmc:start(),
     case ets:whereis(?TAB) of
         undefined ->
             ets:new(?TAB, [named_table, public, set]),

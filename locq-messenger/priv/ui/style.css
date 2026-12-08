@@ -192,3 +192,26 @@ input, select {
 .held-head h3 { font-size: 0.88rem; color: var(--muted); }
 .jam-box { font-size: 0.82rem; color: var(--muted); }
 .muted { color: var(--muted); }
+
+.tabbar {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+}
+.tab-btn {
+  background: #0f1624; color: var(--muted); border: 1px solid var(--card-border);
+  padding: 10px 18px; border-radius: 12px; font-weight: 700; font-size: 0.86rem; cursor: pointer;
+}
+.tab-btn.active {
+  background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; border-color: transparent;
+}
+.screen { display: none; }
+.screen.active { display: block; }
+
+.ch-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 8px;
+}
+.ch-tile {
+  background: #0a101d; border: 1px solid var(--card-border); border-radius: 10px;
+  padding: 10px; text-align: center; cursor: pointer; font-size: 0.8rem;
+}
+.ch-tile.active { border-color: #10b981; background: rgba(16, 185, 129, 0.14); }
+.ch-tile.jammed { border-color: #ef4444; background: rgba(239, 68, 68, 0.1); }

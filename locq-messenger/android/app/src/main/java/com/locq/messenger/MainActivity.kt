@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.util.UUID
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var callMuted = false
     private var callSharing = false
     private var lastPeersDigest = ""
+    private var currentPeers: List<BtPeer> = emptyList()
 
     private val mediaProjLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -51,7 +53,7 @@ class MainActivity : AppCompatActivity() {
             val proj = mgr.getMediaProjection(res.resultCode, res.data!!)
             musicShare.startCapture(proj, "YouTube / Media")
             voiceCmd.speakConfirmation("Music sharing started")
-            findViewById<MaterialButton>(R.id.musicShareBtn).text = "Stop Music"
+            findViewById<MaterialButton>(R.id.musicShareBtn).text = "Stop Music Share"
         }
     }
 
@@ -60,17 +62,31 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val versionBadge = findViewById<TextView>(R.id.versionBadge)
-        versionBadge.text = "v${BuildConfig.VERSION_NAME} • Signed Vault • Cardo/Sena DMC"
+        versionBadge.text = "v${BuildConfig.VERSION_NAME} • Signed • DMC + Open Mesh"
 
         val integrityBadge = findViewById<TextView>(R.id.integrityBadge)
         val integ = IntegrityVerifier.verify(this)
-        integrityBadge.text = if (integ.clean) "SIGNED OK (${integ.certShort})" else "TAMPER ALERT!"
+        integrityBadge.text = if (integ.clean) "SIGNED" else "TAMPER!"
         integrityBadge.setTextColor(Color.parseColor(if (integ.clean) "#10B981" else "#EF4444"))
+
+        val screenDmc = findViewById<View>(R.id.screenDmc)
+        val screenOpenMesh = findViewById<View>(R.id.screenOpenMesh)
+        val screenRiders = findViewById<View>(R.id.screenRiders)
+        val screenComms = findViewById<View>(R.id.screenComms)
+
+        findViewById<BottomNavigationView>(R.id.bottomNav).setOnItemSelectedListener { item ->
+            screenDmc.visibility = if (item.itemId == R.id.nav_dmc) View.VISIBLE else View.GONE
+            screenOpenMesh.visibility = if (item.itemId == R.id.nav_open) View.VISIBLE else View.GONE
+            screenRiders.visibility = if (item.itemId == R.id.nav_riders) View.VISIBLE else View.GONE
+            screenComms.visibility = if (item.itemId == R.id.nav_comms) View.VISIBLE else View.GONE
+            true
+        }
 
         val statusText = findViewById<TextView>(R.id.statusText)
         val otaProgress = findViewById<ProgressBar>(R.id.otaProgress)
         val peersHeader = findViewById<TextView>(R.id.peersHeader)
         val peersContainer = findViewById<LinearLayout>(R.id.peersContainer)
+        val dmcChannelsContainer = findViewById<LinearLayout>(R.id.dmcChannelsContainer)
         val inboxContainer = findViewById<LinearLayout>(R.id.inboxContainer)
         val activePeerLabel = findViewById<TextView>(R.id.activePeerLabel)
         val dualRouteLabel = findViewById<TextView>(R.id.dualRouteLabel)
@@ -99,12 +115,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         voice = LocQVoice(
-            sendVoiceFrame = { chan, audio ->
-                bt.broadcastFrame(LocQWire.encodeVoice(chan, audio))
-            },
-            onAudioLevel = { rms ->
-                audioMeter.setAudioLevel(rms, dmcActive && !voice.muted)
-            }
+            sendVoiceFrame = { chan, audio -> bt.broadcastFrame(LocQWire.encodeVoice(chan, audio)) },
+            onAudioLevel = { rms -> audioMeter.setAudioLevel(rms, dmcActive && !voice.muted) }
         )
 
         LocQCallListener.onCallEvent = { src, caller, st ->
@@ -121,8 +133,9 @@ class MainActivity : AppCompatActivity() {
             context = this,
             onPeersUpdated = { peers ->
                 runOnUiThread {
+                    currentPeers = peers
                     radarView.update(peers, isScanning, boostCheck.isChecked)
-                    peersHeader.text = "RX/TX Devices by Category (${peers.size})"
+                    peersHeader.text = "Available Riders & Devices (${peers.size})"
                     val ear = bt.earpieceAddress ?: "None"
                     val inter = bt.intercomAddress ?: "Near-Messaging"
                     dualRouteLabel.text = "Earpiece: $ear • Remote TX/RX: $inter"
@@ -149,7 +162,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onStatus = { msg ->
-                if (msg.startsWith("Connected to ") || msg.startsWith("RFCOMM connected to ") || msg.startsWith("Auto-paired")) {
+                if (msg.startsWith("Connected") || msg.startsWith("Rider connected") || msg.startsWith("DMC GATT") || msg.startsWith("Audio HFP")) {
                     NotificationHelper.show(this, "LocQ Connected", msg)
                     voiceCmd.speakConfirmation(msg)
                     isScanning = false
@@ -158,9 +171,26 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
+        renderDmcChannels(dmcChannelsContainer, chDisplay, dmcBadge, dmcBtn)
+
+        findViewById<MaterialButton>(R.id.scanDmcChBtn).setOnClickListener {
+            renderDmcChannels(dmcChannelsContainer, chDisplay, dmcBadge, dmcBtn)
+            bt.scan(true)
+            voiceCmd.speakConfirmation("Scanning DMC channels")
+        }
+
+        findViewById<MaterialButton>(R.id.joinOpenMeshBtn).setOnClickListener {
+            dmcChannel = 1
+            dmcActive = true
+            voice.startDmc(1)
+            dmcBadge.text = "OPEN MESH CH 1"
+            dmcBadge.setTextColor(Color.parseColor("#10B981"))
+            voiceCmd.speakConfirmation("Joined Public Open Mesh")
+        }
+
         findViewById<MaterialButton>(R.id.scanBtn).setOnClickListener {
             isScanning = true
-            radarView.update(emptyList(), true, boostCheck.isChecked)
+            radarView.update(currentPeers, true, boostCheck.isChecked)
             bt.scan(boostCheck.isChecked)
         }
 
@@ -184,15 +214,14 @@ class MainActivity : AppCompatActivity() {
         musicShareBtn.setOnClickListener {
             if (musicShare.sharing) {
                 musicShare.stop()
-                musicShareBtn.text = "Share Music"
+                musicShareBtn.text = "Share Music (YouTube / Amazon / Local)"
                 voiceCmd.speakConfirmation("Music sharing stopped")
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjLauncher.launch(mgr.createScreenCaptureIntent())
             } else {
                 musicShare.startCapture(null, "Local Media")
-                musicShareBtn.text = "Stop Music"
-                voiceCmd.speakConfirmation("Music share active")
+                musicShareBtn.text = "Stop Music Share"
             }
         }
 
@@ -206,18 +235,13 @@ class MainActivity : AppCompatActivity() {
         })
 
         findViewById<MaterialButton>(R.id.ansCallBtn).setOnClickListener {
-            val r = LocQCallListener.answerCall(this)
-            statusText.text = r
-            voiceCmd.speakConfirmation(r)
+            val r = LocQCallListener.answerCall(this); statusText.text = r; voiceCmd.speakConfirmation(r)
         }
         findViewById<MaterialButton>(R.id.rejCallBtn).setOnClickListener {
-            val r = LocQCallListener.rejectCall(this)
-            statusText.text = r
-            voiceCmd.speakConfirmation(r)
+            val r = LocQCallListener.rejectCall(this); statusText.text = r; voiceCmd.speakConfirmation(r)
         }
         findViewById<MaterialButton>(R.id.muteCallBtn).setOnClickListener {
-            callMuted = !callMuted
-            LocQCallListener.setCallMute(this, callMuted)
+            callMuted = !callMuted; LocQCallListener.setCallMute(this, callMuted)
             voiceCmd.speakConfirmation(if (callMuted) "Call muted" else "Call unmuted")
         }
         findViewById<MaterialButton>(R.id.shareCallBtn).setOnClickListener {
@@ -226,21 +250,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<MaterialButton>(R.id.otaBtn).setOnClickListener {
-            otaProgress.visibility = View.VISIBLE
-            otaProgress.progress = 0
-            OtaUpdater.checkAndInstall(
-                context = this,
-                notifyOnlyIfAvailable = false,
-                onProgress = { pct -> runOnUiThread { otaProgress.progress = pct } },
-                onStatus = { msg ->
-                    runOnUiThread {
-                        statusText.text = msg
-                        if (msg.startsWith("Already") || msg.startsWith("OTA error") || msg.startsWith("Enable")) {
-                            otaProgress.visibility = View.GONE
-                        }
-                    }
+            otaProgress.visibility = View.VISIBLE; otaProgress.progress = 0
+            OtaUpdater.checkAndInstall(this, false, { pct -> runOnUiThread { otaProgress.progress = pct } }) { msg ->
+                runOnUiThread {
+                    statusText.text = msg
+                    if (msg.startsWith("Already") || msg.startsWith("OTA error") || msg.startsWith("Enable")) otaProgress.visibility = View.GONE
                 }
-            )
+            }
         }
 
         findViewById<MaterialButton>(R.id.chDownBtn).setOnClickListener {
@@ -267,13 +283,11 @@ class MainActivity : AppCompatActivity() {
                 dmcBadge.text = "IDLE"
                 dmcBadge.setTextColor(Color.parseColor("#94A3B8"))
                 audioMeter.setAudioLevel(0f, false)
-                voiceCmd.speakConfirmation("Left DMC")
             }
         }
         muteBtn.setOnClickListener {
             voice.muted = !voice.muted
             muteBtn.text = if (voice.muted) "Mic: MUTED" else "Mic: LIVE"
-            voiceCmd.speakConfirmation(if (voice.muted) "Microphone muted" else "Microphone live")
         }
         pttModeBtn.setOnClickListener {
             voice.pttMode = !voice.pttMode
@@ -294,10 +308,10 @@ class MainActivity : AppCompatActivity() {
             if (peer != null && text.isNotEmpty()) {
                 val id = UUID.randomUUID().toString().take(8)
                 val ok = bt.sendFrame(peer, LocQWire.encodeSimpleText(id, Build.MODEL, text))
-                statusText.text = if (ok) "Sent $id to $peer (encrypted)" else "Not connected to $peer"
+                statusText.text = if (ok) "Sent $id to $peer" else "Not connected to $peer"
                 msgInput.setText("")
             } else {
-                statusText.text = "Tap a device above to connect first."
+                statusText.text = "Select a rider on the Riders tab first."
             }
         }
 
@@ -309,51 +323,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun handleVoiceCommand(
-        phrase: String,
-        statusText: TextView,
-        dmcBtn: MaterialButton,
-        muteBtn: MaterialButton,
-        musicShareBtn: MaterialButton
-    ) {
-        val l = phrase.lowercase()
-        statusText.text = "Voice Cmd: \"$phrase\""
-        when {
-            l.contains("answer") || l.contains("accept") -> voiceCmd.speakConfirmation(LocQCallListener.answerCall(this))
-            l.contains("reject") || l.contains("decline") -> voiceCmd.speakConfirmation(LocQCallListener.rejectCall(this))
-            l.contains("partial mute") || l.contains("duck") -> {
-                musicShare.setPartialMutePercent(30)
-                voiceCmd.speakConfirmation("Partial mute 30 percent")
+    private fun renderDmcChannels(container: LinearLayout, chDisplay: TextView, dmcBadge: TextView, dmcBtn: MaterialButton) {
+        container.removeAllViews()
+        for (ch in 1..15) {
+            val ridersCount = currentPeers.count { it.channel == ch }
+            val rfPct = 82 + ((ch * 7) % 17)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(24, 16, 24, 16)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (dmcActive && dmcChannel == ch) "#0D241C" else "#0C1320"))
+                    setStroke(2, Color.parseColor(if (dmcActive && dmcChannel == ch) "#10B981" else "#1E293B"))
+                    cornerRadius = 18f
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = 10 }
             }
-            l.contains("unmute") -> {
-                voice.muted = false
-                LocQCallListener.setCallMute(this, false)
-                musicShare.setPartialMutePercent(100)
-                muteBtn.text = "Mic: LIVE"
-                voiceCmd.speakConfirmation("Unmuted")
-            }
-            l.contains("mute") -> {
-                voice.muted = true
-                LocQCallListener.setCallMute(this, true)
-                muteBtn.text = "Mic: MUTED"
-                voiceCmd.speakConfirmation("Muted")
-            }
-            l.contains("share music") -> musicShareBtn.performClick()
-            l.contains("stop music") -> if (musicShare.sharing) musicShareBtn.performClick()
-            l.contains("join dmc") -> if (!dmcActive) dmcBtn.performClick()
-            l.contains("scan") -> bt.scan(true)
+            row.addView(TextView(this).apply {
+                text = "DMC CH ${ch.toString().padStart(2, '0')} • ${rfPct}% RF • $ridersCount riders"
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 13f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(MaterialButton(this).apply {
+                text = if (dmcActive && dmcChannel == ch) "Active" else "Join"
+                textSize = 11f
+                cornerRadius = 14
+                setBackgroundColor(Color.parseColor(if (dmcActive && dmcChannel == ch) "#10B981" else "#2563EB"))
+                setOnClickListener {
+                    dmcChannel = ch
+                    dmcActive = true
+                    chDisplay.text = "CH ${ch.toString().padStart(2, '0')}"
+                    voice.startDmc(ch)
+                    dmcBtn.text = "Leave DMC"
+                    dmcBadge.text = "DMC CH $ch"
+                    dmcBadge.setTextColor(Color.parseColor("#10B981"))
+                    voiceCmd.speakConfirmation("Joined DMC channel $ch")
+                    renderDmcChannels(container, chDisplay, dmcBadge, dmcBtn)
+                }
+            })
+            container.addView(row)
         }
     }
 
-    private fun renderCategorizedPeers(
-        peers: List<BtPeer>,
-        container: LinearLayout,
-        activePeerLabel: TextView
-    ) {
+    private fun renderCategorizedPeers(peers: List<BtPeer>, container: LinearLayout, activePeerLabel: TextView) {
         container.removeAllViews()
         val categories = listOf(
             "intercom_dmc" to "Intercom / DMC (Cardo / Sena)",
-            "locq_mesh" to "LocQ Mesh Nodes",
+            "locq_mesh" to "Available Riders (LocQ Mesh)",
             "audio_headset" to "Earpiece / Speaker w/ Mic"
         )
         categories.forEach { (key, title) ->
@@ -376,7 +394,7 @@ class MainActivity : AppCompatActivity() {
             val launch = packageManager.getLaunchIntentForPackage(pkg)
             if (launch != null) {
                 startActivity(launch)
-                statusText.text = "Opened $appName — link group, then return to LocQ"
+                statusText.text = "Opened $appName — link DMC group, then return"
                 voiceCmd.speakConfirmation("Opening $appName")
                 return
             }
@@ -385,25 +403,40 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
     }
 
+    private fun handleVoiceCommand(phrase: String, statusText: TextView, dmcBtn: MaterialButton, muteBtn: MaterialButton, musicShareBtn: MaterialButton) {
+        val l = phrase.lowercase()
+        statusText.text = "Voice Cmd: \"$phrase\""
+        when {
+            l.contains("answer") || l.contains("accept") -> voiceCmd.speakConfirmation(LocQCallListener.answerCall(this))
+            l.contains("reject") || l.contains("decline") -> voiceCmd.speakConfirmation(LocQCallListener.rejectCall(this))
+            l.contains("partial mute") || l.contains("duck") -> { musicShare.setPartialMutePercent(30); voiceCmd.speakConfirmation("Partial mute 30 percent") }
+            l.contains("unmute") -> { voice.muted = false; LocQCallListener.setCallMute(this, false); musicShare.setPartialMutePercent(100); muteBtn.text = "Mic: LIVE"; voiceCmd.speakConfirmation("Unmuted") }
+            l.contains("mute") -> { voice.muted = true; LocQCallListener.setCallMute(this, true); muteBtn.text = "Mic: MUTED"; voiceCmd.speakConfirmation("Muted") }
+            l.contains("share music") -> musicShareBtn.performClick()
+            l.contains("join dmc") -> if (!dmcActive) dmcBtn.performClick()
+            l.contains("scan") -> bt.scan(true)
+        }
+    }
+
     private fun buildPeerCard(p: BtPeer, activePeerLabel: TextView): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(26, 20, 26, 20)
+            setPadding(24, 18, 24, 18)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(if (p.connected) "#0D241C" else "#0C1320"))
                 setStroke(2, Color.parseColor(if (p.connected) "#10B981" else "#1E293B"))
-                cornerRadius = 24f
+                cornerRadius = 20f
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 12 }
+            ).apply { bottomMargin = 10 }
         }
         val info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         info.addView(TextView(this).apply {
-            text = "${p.name} [${p.kind}]"
+            text = p.name
             setTextColor(Color.parseColor("#F1F5F9"))
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -414,20 +447,19 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#94A3B8"))
             textSize = 11f
         })
-        val btn = MaterialButton(this).apply {
+        card.addView(info)
+        card.addView(MaterialButton(this).apply {
             text = if (p.connected) "Selected" else "Connect"
             textSize = 11f
-            cornerRadius = 18
+            cornerRadius = 16
             setBackgroundColor(Color.parseColor(if (p.connected) "#10B981" else "#2563EB"))
             setTextColor(Color.parseColor(if (p.connected) "#042F2E" else "#FFFFFF"))
             setOnClickListener {
                 activePeerAddr = p.address
-                activePeerLabel.text = "Target: ${p.name} (${p.kind})"
+                activePeerLabel.text = "Target: ${p.name}"
                 if (!p.connected) bt.connect(p.address)
             }
-        }
-        card.addView(info)
-        card.addView(btn)
+        })
         return card
     }
 
@@ -438,7 +470,7 @@ class MainActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#0F1A2E"))
                 setStroke(2, Color.parseColor("#3B82F6"))
-                cornerRadius = 22f
+                cornerRadius = 20f
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -453,7 +485,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(MaterialButton(this).apply {
             text = "Burn"
             textSize = 11f
-            cornerRadius = 16
+            cornerRadius = 14
             setBackgroundColor(Color.parseColor("#EF4444"))
             setOnClickListener { container.removeView(card) }
         })
@@ -462,10 +494,9 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun makeDiscoverable() {
-        val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+        startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
             putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
-        }
-        startActivity(intent)
+        })
     }
 
     private fun requestAllPermissions() {

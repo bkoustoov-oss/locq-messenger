@@ -402,6 +402,30 @@ route(<<"POST">>, <<"/api/voice/cmd">>, Body) ->
     {ok, S} = locq_audio:exec_voice_cmd(Cmd),
     json_ok(S);
 
+route(<<"POST">>, <<"/api/dmc/scan">>, _Body) ->
+    {ok, S} = locq_dmc:scan_channels(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/dmc/join">>, Body) ->
+    Params = decode_map(Body),
+    Chan = maps:get(<<"channel">>, Params, 1),
+    {ok, S} = locq_dmc:join_dmc(Chan),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/open_mesh/join">>, Body) ->
+    Params = decode_map(Body),
+    Chan = maps:get(<<"channel">>, Params, 1),
+    {ok, S} = locq_dmc:join_open_mesh(Chan),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/dmc/leave">>, _Body) ->
+    {ok, S} = locq_dmc:leave(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/test/huge">>, _Body) ->
+    {ok, Summary} = locq_huge_test:seed_huge_mesh(),
+    json_ok(Summary);
+
 route(_, _, _) ->
     {404, <<"text/plain">>, <<"Not Found">>}.
 
@@ -441,6 +465,7 @@ build_state() ->
         held => format_held(locq_node:list_held()),
         inbox => locq_node:inbox(),
         voice => locq_voicecall:status(),
+        dmc => locq_dmc:status(),
         audio => locq_audio:status(),
         vault => locq_vault:trusted_devices(),
         integrity => locq_integrity:status(),

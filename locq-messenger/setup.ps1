@@ -241,7 +241,7 @@ function Build-And-Test {
                     /r:"$wm\Windows.Foundation.winmd" `
                     /r:"$wm\Windows.Storage.winmd" `
                     "native\locq_bt_win.cs"
-                if ($LASTEXITCODE -eq 0) { Write-Ok "Compiled native Windows Bluetooth port (priv\locq_bt_win.exe)." }
+                if ($LASTEXITCODE -eq 0) { Write-Ok "Compiled native Windows Bluetooth port (priv\locq_bt_win.exe)." } else { throw "Failed to compile priv\locq_bt_win.exe" }
             } else {
                 Write-Warn "csc.exe not found; skipping native Windows Bluetooth port."
             }

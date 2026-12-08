@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_dmc"
+        android:icon="@android:drawable/stat_sys_data_bluetooth"
+        android:title="DMC" />
+    <item
+        android:id="@+id/nav_open"
+        android:icon="@android:drawable/ic_menu_compass"
+        android:title="Open Mesh" />
+    <item
+        android:id="@+id/nav_riders"
+        android:icon="@android:drawable/ic_menu_myplaces"
+        android:title="Riders" />
+    <item
+        android:id="@+id/nav_comms"
+        android:icon="@android:drawable/ic_btn_speak_now"
+        android:title="Comms" />
+</menu>
