@@ -81,7 +81,9 @@ class LocQBluetooth(
             if (isExcluded(dev, name)) return null
             val l = "$name ${mfgName ?: ""}".lowercase()
 
-            if (listOf("cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com").any { l.contains(it) }) {
+            val m = dev.address.uppercase()
+            if (m.startsWith("00:0A:9B") || m.startsWith("00:19:01") ||
+                listOf("cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com").any { l.contains(it) }) {
                 return "intercom_dmc"
             }
             if (hasLocqUuid || l.contains("locq")) {

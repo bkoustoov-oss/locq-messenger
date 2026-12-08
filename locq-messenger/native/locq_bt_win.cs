@@ -68,6 +68,9 @@ namespace LocQBtWin {
         [DllImport("BluetoothApis.dll", SetLastError = true)]
         static extern uint BluetoothSetServiceState(IntPtr hRadio, ref BLUETOOTH_DEVICE_INFO pbtdi, ref Guid pGuidService, uint dwServiceFlags);
 
+        [DllImport("BluetoothApis.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint BluetoothAuthenticateDeviceEx(IntPtr hwndParentIn, IntPtr hRadioIn, ref BLUETOOTH_DEVICE_INFO pbtdiInout, IntPtr pbtOobData, uint authenticationRequirement);
+
         const uint BLUETOOTH_SERVICE_ENABLE = 0x00000001;
         const int AF_BTH = 32;
         const int SOCK_STREAM = 1;
@@ -198,10 +201,13 @@ namespace LocQBtWin {
             return false;
         }
 
-        static string ClassifyRxTx(string name, string mfgName, uint cod, bool authenticated, bool hasLocqUuid) {
+        static string ClassifyRxTx(string name, string mfgName, string mac, uint cod, bool authenticated, bool hasLocqUuid) {
             if (IsExcludedNonComms(name, cod)) return null;
             string l = ((name ?? "") + " " + (mfgName ?? "")).ToLowerInvariant();
-            if (l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") ||
+            string m = (mac ?? "").ToUpperInvariant();
+            // Cardo Systems OUIs (00:0A:9B, 00:19:01, etc.) & Cardo/Sena/Intercom keywords
+            if (m.StartsWith("00:0A:9B") || m.StartsWith("00:19:01") ||
+                l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") ||
                 l.Contains("sena") || l.Contains("20s") || l.Contains("30k") || l.Contains("50s") || l.Contains("50r") ||
                 l.Contains("spider") || l.Contains("interphone") || l.Contains("lexin") || l.Contains("freedconn") || l.Contains("n-com")) {
                 return "intercom_dmc";
@@ -268,7 +274,7 @@ namespace LocQBtWin {
                     do {
                         string mac = FormatMac(di.Address);
                         string name = string.IsNullOrEmpty(di.szName) ? ("BT-" + mac) : di.szName;
-                        string cat = ClassifyRxTx(name, "", di.ulClassofDevice, di.fAuthenticated, false);
+                        string cat = ClassifyRxTx(name, "", mac, di.ulClassofDevice, di.fAuthenticated, false);
                         if (cat == null) {
                             di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
                             continue;
@@ -326,7 +332,7 @@ namespace LocQBtWin {
                         var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 2000);
                         if (leDev != null) mfgName = ReadGattManufacturerAndName(leDev, ref name);
                     }
-                    string cat = ClassifyRxTx(name, mfgName, 0, false, kv.Value.Item3);
+                    string cat = ClassifyRxTx(name, mfgName, mac, 0, false, kv.Value.Item3);
                     if (cat == null) continue;
                     string key = cat + "|" + name + "|" + mac;
                     if (items.ContainsKey(key)) continue;
@@ -446,11 +452,18 @@ namespace LocQBtWin {
             try {
                 ulong btAddr = ParseMac(mac);
 
-                // 1. Try enabling Windows Audio/Handsfree profiles (Cardo, Sena, SRS-XB12, headsets)
+                // 0. If not yet paired on Classic Bluetooth, authenticate via Win32 BluetoothAuthenticateDeviceEx
                 var di = new BLUETOOTH_DEVICE_INFO {
                     dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO)),
                     Address = btAddr
                 };
+                var btDev = WaitOp(BluetoothDevice.FromBluetoothAddressAsync(btAddr), 3000);
+                if (btDev == null || !btDev.DeviceInformation.Pairing.IsPaired) {
+                    // 0 = MITMProtectionNotRequired (Just Works / SSP)
+                    BluetoothAuthenticateDeviceEx(IntPtr.Zero, IntPtr.Zero, ref di, IntPtr.Zero, 0);
+                }
+
+                // 1. Try enabling Windows Audio/Handsfree profiles (Cardo, Sena, SRS-XB12, headsets)
                 Guid hfp = HFP_UUID, a2dp = A2DP_UUID, hsp = HSP_UUID;
                 uint r1 = BluetoothSetServiceState(IntPtr.Zero, ref di, ref hfp, BLUETOOTH_SERVICE_ENABLE);
                 uint r2 = BluetoothSetServiceState(IntPtr.Zero, ref di, ref a2dp, BLUETOOTH_SERVICE_ENABLE);

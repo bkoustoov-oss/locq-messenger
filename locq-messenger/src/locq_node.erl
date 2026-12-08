@@ -67,7 +67,7 @@ connect_peer(PeerId) ->
 
 identify_device(Name, Addr) ->
     L = string:lowercase(binary_to_list(<<Name/binary, " ", Addr/binary>>)),
-    case contains_any(L, ["cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn"]) of
+    case contains_any(L, ["00:0a:9b", "00:19:01", "cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn"]) of
         true -> <<"intercom_dmc">>;
         false ->
             case contains_any(L, ["locq", "oneplus", "pixel", "galaxy", "desktop", "laptop", "ubuntu", "pc"]) of
