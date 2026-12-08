@@ -90,6 +90,7 @@ normalize_peer(P) ->
         id => maps:get(<<"id">>, P, <<"unknown">>),
         name => maps:get(<<"name">>, P, <<"Unknown">>),
         address => maps:get(<<"address">>, P, <<"00:00:00:00:00:00">>),
+        category => maps:get(<<"category">>, P, <<"audio_headset">>),
         rssi => maps:get(<<"rssi">>, P, -75),
         snr => maps:get(<<"snr">>, P, 12.0),
         distance_m => maps:get(<<"distance_m">>, P, 30.0),

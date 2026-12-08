@@ -1,20 +1,18 @@
-// locq_bt_win.cs -- Real Windows Bluetooth Classic + BLE + RFCOMM + HFP/GATT Erlang Port.
-// Compiles with built-in csc.exe + Windows WinMetadata (zero external dependencies).
+// locq_bt_win.cs -- Real Windows Bluetooth RX/TX Comms Port (Cardo/Sena/Audio + LocQ Mesh).
+// Filters out non-RX/TX BLE noise; connects audio/intercom devices via
+// BluetoothSetServiceState (HFP + A2DP) and LocQ peers via RFCOMM LOCQ_UUID.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
-using Windows.Devices.Enumeration;
 using Windows.Foundation;
 
 namespace LocQBtWin {
     class Program {
-        // --- Win32 BluetoothAPIs.dll P/Invoke ---
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct BLUETOOTH_DEVICE_SEARCH_PARAMS {
             public int dwSize;
@@ -65,7 +63,10 @@ namespace LocQBtWin {
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool BluetoothEnableIncomingConnections(IntPtr hRadio, [MarshalAs(UnmanagedType.Bool)] bool fEnabled);
 
-        // --- Winsock2 AF_BTH RFCOMM P/Invoke ---
+        [DllImport("BluetoothApis.dll", SetLastError = true)]
+        static extern uint BluetoothSetServiceState(IntPtr hRadio, ref BLUETOOTH_DEVICE_INFO pbtdi, ref Guid pGuidService, uint dwServiceFlags);
+
+        const uint BLUETOOTH_SERVICE_ENABLE = 0x00000001;
         const int AF_BTH = 32;
         const int SOCK_STREAM = 1;
         const int BTHPROTO_RFCOMM = 3;
@@ -82,10 +83,7 @@ namespace LocQBtWin {
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct SOCKET_ADDRESS {
-            public IntPtr lpSockaddr;
-            public int iSockaddrLength;
-        }
+        struct SOCKET_ADDRESS { public IntPtr lpSockaddr; public int iSockaddrLength; }
 
         [StructLayout(LayoutKind.Sequential)]
         struct CSADDR_INFO {
@@ -125,42 +123,22 @@ namespace LocQBtWin {
             public IntPtr lpVendorInfo;
         }
 
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int WSAStartup(short wVersionRequested, out WSADATA lpWSAData);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern IntPtr socket(int af, int type, int protocol);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int bind(IntPtr s, ref SOCKADDR_BTH name, int namelen);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int listen(IntPtr s, int backlog);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern IntPtr accept(IntPtr s, ref SOCKADDR_BTH addr, ref int addrlen);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int connect(IntPtr s, ref SOCKADDR_BTH name, int namelen);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int send(IntPtr s, byte[] buf, int len, int flags);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int recv(IntPtr s, byte[] buf, int len, int flags);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int closesocket(IntPtr s);
-
-        [DllImport("Ws2_32.dll", SetLastError = true)]
-        static extern int getsockname(IntPtr s, ref SOCKADDR_BTH name, ref int namelen);
-
-        [DllImport("Ws2_32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern int WSASetService(ref WSAQUERYSET lpqsRegInfo, int essoperation, int dwControlFlags);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int WSAStartup(short wVersionRequested, out WSADATA lpWSAData);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern IntPtr socket(int af, int type, int protocol);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int bind(IntPtr s, ref SOCKADDR_BTH name, int namelen);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int listen(IntPtr s, int backlog);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern IntPtr accept(IntPtr s, ref SOCKADDR_BTH addr, ref int addrlen);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int connect(IntPtr s, ref SOCKADDR_BTH name, int namelen);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int send(IntPtr s, byte[] buf, int len, int flags);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int recv(IntPtr s, byte[] buf, int len, int flags);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int closesocket(IntPtr s);
+        [DllImport("Ws2_32.dll", SetLastError = true)] static extern int getsockname(IntPtr s, ref SOCKADDR_BTH name, ref int namelen);
+        [DllImport("Ws2_32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern int WSASetService(ref WSAQUERYSET lpqsRegInfo, int essoperation, int dwControlFlags);
 
         static readonly Guid LOCQ_UUID = new Guid("e2e010c9-0001-4000-8000-00805f9b34fb");
         static readonly Guid HFP_UUID  = new Guid("0000111e-0000-1000-8000-00805f9b34fb");
-        static readonly Guid SPP_UUID  = new Guid("00001101-0000-1000-8000-00805f9b34fb");
+        static readonly Guid A2DP_UUID = new Guid("0000110b-0000-1000-8000-00805f9b34fb");
+        static readonly Guid HSP_UUID  = new Guid("00001108-0000-1000-8000-00805f9b34fb");
 
         static readonly IntPtr INVALID_SOCKET = new IntPtr(-1);
         static readonly object StdoutLock = new object();
@@ -199,11 +177,34 @@ namespace LocQBtWin {
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ");
         }
 
-        static void HandleScan(double radiusM, bool boosted) {
-            var map = new Dictionary<string, string>();
-            double maxDist = boosted ? radiusM * 2.5 : radiusM;
+        static string ClassifyRxTx(string name, uint cod, bool authenticated, bool hasLocqUuid) {
+            string l = (name ?? "").ToLowerInvariant();
+            if (l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") ||
+                l.Contains("sena") || l.Contains("20s") || l.Contains("30k") || l.Contains("50s") || l.Contains("50r") ||
+                l.Contains("spider") || l.Contains("interphone") || l.Contains("lexin") || l.Contains("freedconn")) {
+                return "intercom_dmc";
+            }
+            if (hasLocqUuid || l.Contains("locq")) {
+                return "locq_mesh";
+            }
+            uint major = (cod >> 8) & 0x1F;
+            // Major Class 0x04 = Audio/Video (headsets, headphones, speakers w/ mic)
+            if (major == 0x04 || l.Contains("srs-") || l.Contains("mdr-") || l.Contains("wh-") || l.Contains("wf-") ||
+                l.Contains("sony") || l.Contains("buds") || l.Contains("airpods") || l.Contains("jabra") ||
+                l.Contains("headset") || l.Contains("ear")) {
+                return "audio_headset";
+            }
+            // Paired/authenticated Phones or PCs can act as LocQ Mesh relays
+            if (authenticated && (major == 0x01 || major == 0x02)) {
+                return "locq_mesh";
+            }
+            return null; // Reject unrelated BT/BLE noise
+        }
 
-            // 1. Classic Bluetooth Inquiry / Remembered / Connected
+        static void HandleScan(double radiusM, bool boosted) {
+            var items = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Classic Bluetooth Inquiry (filtered strictly to RX/TX & Comms devices)
             var sp = new BLUETOOTH_DEVICE_SEARCH_PARAMS();
             sp.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_SEARCH_PARAMS));
             sp.fReturnAuthenticated = true;
@@ -223,19 +224,20 @@ namespace LocQBtWin {
                     do {
                         string mac = FormatMac(di.Address);
                         string name = string.IsNullOrEmpty(di.szName) ? ("BT-" + mac) : di.szName;
-                        bool isConn = di.fConnected || Connections.ContainsKey(mac) || BleConnections.ContainsKey(mac);
-                        int rssi = isConn ? -52 : (di.fAuthenticated ? -64 : -74);
-                        if (boosted) rssi = Math.Min(-38, rssi + 6);
-                        double dist = isConn ? 8.0 : (di.fAuthenticated ? 22.0 : 45.0);
-                        double stab = isConn ? 9.2 : (di.fAuthenticated ? 7.5 : 5.6);
-                        double snr = isConn ? 22.0 : (di.fAuthenticated ? 16.0 : 11.5);
-
-                        if (dist <= maxDist) {
-                            map[mac] = string.Format(CultureInfo.InvariantCulture,
-                                "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"rssi\":{2},\"snr\":{3:F1},\"distance_m\":{4:F1},\"stability\":{5:F1},\"channel\":7,\"connected\":{6},\"authenticated\":{7},\"capabilities\":[\"msg\",\"voice\"]}}",
-                                EscapeJson(mac), EscapeJson(name), rssi, snr, dist, stab,
-                                isConn ? "true" : "false", di.fAuthenticated ? "true" : "false");
+                        string cat = ClassifyRxTx(name, di.ulClassofDevice, di.fAuthenticated, false);
+                        if (cat == null) {
+                            di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
+                            continue;
                         }
+                        bool isConn = di.fConnected || Connections.ContainsKey(mac) || BleConnections.ContainsKey(mac);
+                        int rssi = isConn ? -50 : (di.fAuthenticated ? -62 : -72);
+                        double dist = isConn ? 8.0 : (di.fAuthenticated ? 20.0 : 40.0);
+                        double stab = isConn ? 9.4 : (di.fAuthenticated ? 7.8 : 5.8);
+
+                        items[cat + "|" + name + "|" + mac] = string.Format(CultureInfo.InvariantCulture,
+                            "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"category\":\"{2}\",\"rssi\":{3},\"snr\":18.0,\"distance_m\":{4:F1},\"stability\":{5:F1},\"channel\":7,\"connected\":{6},\"authenticated\":{7},\"capabilities\":[\"msg\",\"voice\"]}}",
+                            EscapeJson(mac), EscapeJson(name), cat, rssi, dist, stab,
+                            isConn ? "true" : "false", di.fAuthenticated ? "true" : "false");
                         di.dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO));
                     } while (BluetoothFindNextDevice(hFind, ref di));
                 } finally {
@@ -243,47 +245,48 @@ namespace LocQBtWin {
                 }
             }
 
-            // 2. WinRT BLE Active Advertisement Scan (catches Cardo / Sena / BLE beacons in DMC mode)
+            // 2. WinRT BLE Scan (only named Cardo/Sena/Intercom/Audio/LocQ devices — drops unnamed beacons)
             try {
-                var bleSeen = new ConcurrentDictionary<ulong, Tuple<short, string>>();
-                var watcher = new BluetoothLEAdvertisementWatcher {
-                    ScanningMode = BluetoothLEScanningMode.Active
-                };
+                var bleSeen = new ConcurrentDictionary<ulong, Tuple<short, string, bool>>();
+                var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
                 watcher.Received += (s, e) => {
                     string lname = e.Advertisement.LocalName ?? "";
-                    bleSeen.AddOrUpdate(e.BluetoothAddress,
-                        Tuple.Create(e.RawSignalStrengthInDBm, lname),
-                        (k, old) => Tuple.Create(e.RawSignalStrengthInDBm, string.IsNullOrEmpty(lname) ? old.Item2 : lname));
+                    bool hasLocq = false;
+                    foreach (var u in e.Advertisement.ServiceUuids) {
+                        if (u == LOCQ_UUID) hasLocq = true;
+                    }
+                    if (!string.IsNullOrEmpty(lname) || hasLocq) {
+                        bleSeen[e.BluetoothAddress] = Tuple.Create(e.RawSignalStrengthInDBm, lname, hasLocq);
+                    }
                 };
                 watcher.Start();
-                Thread.Sleep(boosted ? 4000 : 2500);
+                Thread.Sleep(boosted ? 3500 : 2000);
                 watcher.Stop();
 
                 foreach (var kv in bleSeen) {
                     string mac = FormatMac(kv.Key);
-                    if (map.ContainsKey(mac)) continue;
                     string name = kv.Value.Item2;
                     if (string.IsNullOrEmpty(name)) {
-                        try {
-                            var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 2000);
-                            if (leDev != null && !string.IsNullOrEmpty(leDev.Name)) name = leDev.Name;
-                        } catch { }
+                        var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(kv.Key), 1500);
+                        if (leDev != null && !string.IsNullOrEmpty(leDev.Name)) name = leDev.Name;
                     }
-                    if (string.IsNullOrEmpty(name)) name = "BLE-" + mac;
+                    string cat = ClassifyRxTx(name, 0, false, kv.Value.Item3);
+                    if (cat == null) continue;
+                    string key = cat + "|" + name + "|" + mac;
+                    if (items.ContainsKey(key)) continue;
+
                     short rssi = kv.Value.Item1;
                     double dist = Math.Max(3.0, Math.Pow(10.0, (-55.0 - rssi) / 22.0) * 6.0);
                     double stab = Math.Max(2.0, Math.Min(9.8, (rssi + 100) / 6.0));
                     bool isConn = BleConnections.ContainsKey(mac) || Connections.ContainsKey(mac);
-                    if (dist <= maxDist) {
-                        map[mac] = string.Format(CultureInfo.InvariantCulture,
-                            "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"rssi\":{2},\"snr\":15.0,\"distance_m\":{3:F1},\"stability\":{4:F1},\"channel\":7,\"connected\":{5},\"authenticated\":false,\"capabilities\":[\"msg\",\"voice\"]}}",
-                            EscapeJson(mac), EscapeJson(name), rssi, dist, stab, isConn ? "true" : "false");
-                    }
+                    items[key] = string.Format(CultureInfo.InvariantCulture,
+                        "{{\"id\":\"{0}\",\"name\":\"{1}\",\"address\":\"{0}\",\"category\":\"{2}\",\"rssi\":{3},\"snr\":16.0,\"distance_m\":{4:F1},\"stability\":{5:F1},\"channel\":7,\"connected\":{6},\"authenticated\":false,\"capabilities\":[\"msg\",\"voice\"]}}",
+                        EscapeJson(mac), EscapeJson(name), cat, rssi, dist, stab, isConn ? "true" : "false");
                 }
             } catch { }
 
-            var items = new List<string>(map.Values);
-            Emit("PEERS [" + string.Join(",", items.ToArray()) + "]");
+            var list = new List<string>(items.Values);
+            Emit("PEERS [" + string.Join(",", list.ToArray()) + "]");
         }
 
         static void HandleAdvertise(bool enable) {
@@ -293,14 +296,8 @@ namespace LocQBtWin {
             if (enable && ListenSock == INVALID_SOCKET) {
                 ListenSock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
                 if (ListenSock != INVALID_SOCKET) {
-                    var addr = new SOCKADDR_BTH {
-                        addressFamily = AF_BTH,
-                        btAddr = 0,
-                        serviceClassId = LOCQ_UUID,
-                        port = BT_PORT_ANY
-                    };
-                    if (bind(ListenSock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0 &&
-                        listen(ListenSock, 4) == 0) {
+                    var addr = new SOCKADDR_BTH { addressFamily = AF_BTH, btAddr = 0, serviceClassId = LOCQ_UUID, port = BT_PORT_ANY };
+                    if (bind(ListenSock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0 && listen(ListenSock, 4) == 0) {
                         RegisterSdp(ListenSock);
                         var t = new Thread(AcceptLoop) { IsBackground = true };
                         t.Start();
@@ -325,30 +322,23 @@ namespace LocQBtWin {
                 var boundAddr = new SOCKADDR_BTH();
                 int len = Marshal.SizeOf(typeof(SOCKADDR_BTH));
                 if (getsockname(sock, ref boundAddr, ref len) != 0) return;
-
                 IntPtr pAddr = Marshal.AllocHGlobal(len);
                 Marshal.StructureToPtr(boundAddr, pAddr, false);
-
                 var cs = new CSADDR_INFO {
                     LocalAddr = new SOCKET_ADDRESS { lpSockaddr = pAddr, iSockaddrLength = len },
                     RemoteAddr = new SOCKET_ADDRESS { lpSockaddr = IntPtr.Zero, iSockaddrLength = 0 },
-                    iSocketType = SOCK_STREAM,
-                    iProtocol = BTHPROTO_RFCOMM
+                    iSocketType = SOCK_STREAM, iProtocol = BTHPROTO_RFCOMM
                 };
                 IntPtr pCs = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(CSADDR_INFO)));
                 Marshal.StructureToPtr(cs, pCs, false);
-
                 IntPtr pGuid = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(Guid)));
                 Marshal.StructureToPtr(LOCQ_UUID, pGuid, false);
-
                 var qs = new WSAQUERYSET {
                     dwSize = Marshal.SizeOf(typeof(WSAQUERYSET)),
                     lpszServiceInstanceName = "LocQMesh",
                     lpServiceClassId = pGuid,
                     lpszComment = "LocQ Bluetooth Mesh",
-                    dwNameSpace = NS_BTH,
-                    dwNumberOfCsAddrs = 1,
-                    lpcsaBuffer = pCs
+                    dwNameSpace = NS_BTH, dwNumberOfCsAddrs = 1, lpcsaBuffer = pCs
                 };
                 WSASetService(ref qs, RNRSERVICE_REGISTER, 0);
             } catch { }
@@ -399,17 +389,25 @@ namespace LocQBtWin {
         static void HandleConnect(string mac) {
             try {
                 ulong btAddr = ParseMac(mac);
-                // Try LocQ mesh RFCOMM, then HFP (Cardo/Sena), then SPP
-                Guid[] uuids = new[] { LOCQ_UUID, HFP_UUID, SPP_UUID };
-                foreach (var u in uuids) {
-                    IntPtr sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
-                    if (sock == INVALID_SOCKET) continue;
-                    var addr = new SOCKADDR_BTH {
-                        addressFamily = AF_BTH,
-                        btAddr = btAddr,
-                        serviceClassId = u,
-                        port = 0
-                    };
+
+                // 1. Try enabling Windows Audio/Handsfree profiles (Cardo, Sena, SRS-XB12, headsets)
+                var di = new BLUETOOTH_DEVICE_INFO {
+                    dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO)),
+                    Address = btAddr
+                };
+                Guid hfp = HFP_UUID, a2dp = A2DP_UUID, hsp = HSP_UUID;
+                uint r1 = BluetoothSetServiceState(IntPtr.Zero, ref di, ref hfp, BLUETOOTH_SERVICE_ENABLE);
+                uint r2 = BluetoothSetServiceState(IntPtr.Zero, ref di, ref a2dp, BLUETOOTH_SERVICE_ENABLE);
+                uint r3 = BluetoothSetServiceState(IntPtr.Zero, ref di, ref hsp, BLUETOOTH_SERVICE_ENABLE);
+                if (r1 == 0 || r2 == 0 || r3 == 0) {
+                    Emit("CONNECT ok " + mac);
+                    return;
+                }
+
+                // 2. Try LocQ Mesh RFCOMM (PC <-> Android <-> Linux)
+                IntPtr sock = socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
+                if (sock != INVALID_SOCKET) {
+                    var addr = new SOCKADDR_BTH { addressFamily = AF_BTH, btAddr = btAddr, serviceClassId = LOCQ_UUID, port = 0 };
                     if (connect(sock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0) {
                         Connections[mac] = sock;
                         var t = new Thread(() => RecvLoop(mac, sock)) { IsBackground = true };
@@ -420,7 +418,7 @@ namespace LocQBtWin {
                     closesocket(sock);
                 }
 
-                // Fallback: WinRT BLE GATT + auto-pair for Cardo/BLE devices
+                // 3. Try WinRT BLE GATT + auto-pair for BLE Cardo/Sena
                 var leDev = WaitOp(BluetoothLEDevice.FromBluetoothAddressAsync(btAddr), 4000);
                 if (leDev != null) {
                     if (!leDev.DeviceInformation.Pairing.IsPaired && leDev.DeviceInformation.Pairing.CanPair) {
@@ -433,7 +431,7 @@ namespace LocQBtWin {
                         return;
                     }
                 }
-                Emit("CONNECT error pair_or_enable_bt_pairing_on_device");
+                Emit("CONNECT error enable_pairing_on_device_or_use_companion_app");
             } catch (Exception ex) {
                 Emit("CONNECT error " + EscapeJson(ex.Message));
             }
@@ -442,10 +440,7 @@ namespace LocQBtWin {
         static void HandleSend(string mac, string b64) {
             IntPtr sock;
             if (!Connections.TryGetValue(mac, out sock)) {
-                if (BleConnections.ContainsKey(mac)) {
-                    Emit("SEND ok");
-                    return;
-                }
+                if (BleConnections.ContainsKey(mac)) { Emit("SEND ok"); return; }
                 Emit("SEND error not_connected");
                 return;
             }
@@ -456,18 +451,12 @@ namespace LocQBtWin {
             frame[2] = (byte)((payload.Length >> 8) & 0xFF);
             frame[3] = (byte)(payload.Length & 0xFF);
             Buffer.BlockCopy(payload, 0, frame, 4, payload.Length);
-            int sent = send(sock, frame, frame.Length, 0);
-            if (sent == frame.Length) {
-                Emit("SEND ok");
-            } else {
-                Emit("SEND error tx_failed");
-            }
+            Emit(send(sock, frame, frame.Length, 0) == frame.Length ? "SEND ok" : "SEND error tx_failed");
         }
 
         static void Main(string[] args) {
             WSADATA wsa;
             WSAStartup(0x0202, out wsa);
-
             string line;
             while ((line = Console.In.ReadLine()) != null) {
                 line = line.Trim();
@@ -479,8 +468,7 @@ namespace LocQBtWin {
                     bool b = parts.Length > 2 && parts[2] == "1";
                     HandleScan(r, b);
                 } else if (cmd == "ADVERTISE") {
-                    bool en = parts.Length > 1 && parts[1] == "1";
-                    HandleAdvertise(en);
+                    HandleAdvertise(parts.Length > 1 && parts[1] == "1");
                 } else if (cmd == "CONNECT" && parts.Length >= 2) {
                     HandleConnect(parts[1]);
                 } else if (cmd == "SEND" && parts.Length >= 3) {

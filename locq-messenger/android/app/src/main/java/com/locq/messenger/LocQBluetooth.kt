@@ -3,6 +3,7 @@ package com.locq.messenger
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -21,6 +22,9 @@ import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
 import java.io.DataInputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -32,7 +36,7 @@ data class BtPeer(
     val name: String,
     val rssi: Int,
     val connected: Boolean = false,
-    val kind: String = "bt_peer"
+    val kind: String = "audio_headset"
 )
 
 @SuppressLint("MissingPermission")
@@ -44,15 +48,38 @@ class LocQBluetooth(
 ) {
     companion object {
         val LOCQ_UUID: UUID = UUID.fromString("e2e010c9-0001-4000-8000-00805f9b34fb")
+        val LOCQ_PARCEL_UUID = ParcelUuid(LOCQ_UUID)
 
-        fun identifyKind(name: String, addr: String): String {
-            val l = "$name $addr".lowercase()
-            return when {
-                listOf("cardo", "packtalk", "freecom", "spirit").any { l.contains(it) } -> "cardo_dmc"
-                listOf("sena", "20s", "50s", "50r", "spider").any { l.contains(it) } -> "sena_mesh"
-                listOf("buds", "airpods", "mdr", "wh-", "wf-", "ear", "headset", "jabra", "sony").any { l.contains(it) } -> "earpiece"
-                else -> "bt_peer"
+        fun classifyDevice(dev: BluetoothDevice, overrideName: String?, hasLocqUuid: Boolean): String? {
+            val name = (overrideName ?: dev.name ?: "").trim()
+            if (name.isEmpty() && !hasLocqUuid) return null
+            val l = name.lowercase()
+
+            if (listOf("cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com").any { l.contains(it) }) {
+                return "intercom_dmc"
             }
+            if (hasLocqUuid || l.contains("locq")) {
+                return "locq_mesh"
+            }
+            val major = dev.bluetoothClass?.majorDeviceClass ?: 0
+            if (major == BluetoothClass.Device.Major.AUDIO_VIDEO ||
+                listOf("srs-", "mdr-", "wh-", "wf-", "sony", "buds", "airpods", "jabra", "headset", "ear", "bose", "jbl").any { l.contains(it) }
+            ) {
+                return "audio_headset"
+            }
+            // Bonded phones/PCs can act as LocQ Mesh relays
+            if (dev.bondState == BluetoothDevice.BOND_BONDED &&
+                (major == BluetoothClass.Device.Major.COMPUTER || major == BluetoothClass.Device.Major.PHONE)
+            ) {
+                return "locq_mesh"
+            }
+            return null
+        }
+
+        private fun categoryRank(kind: String): Int = when (kind) {
+            "intercom_dmc" -> 0
+            "locq_mesh" -> 1
+            else -> 2
         }
     }
 
@@ -64,7 +91,10 @@ class LocQBluetooth(
     private var serverSocket: BluetoothServerSocket? = null
     private var headsetProxy: BluetoothHeadset? = null
     private var a2dpProxy: BluetoothA2dp? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var running = false
+    @Volatile private var leScanning = false
+    @Volatile private var lastEmitMs = 0L
     @Volatile var earpieceAddress: String? = null
     @Volatile var intercomAddress: String? = null
 
@@ -73,14 +103,14 @@ class LocQBluetooth(
             if (profile == BluetoothProfile.HEADSET) headsetProxy = proxy as? BluetoothHeadset
             if (profile == BluetoothProfile.A2DP) a2dpProxy = proxy as? BluetoothA2dp
             (proxy?.connectedDevices ?: emptyList()).forEach { dev ->
+                val kind = classifyDevice(dev, dev.name, false) ?: return@forEach
                 val name = dev.name ?: dev.address
-                val kind = identifyKind(name, dev.address)
                 peers[dev.address] = BtPeer(dev.address, name, -50, true, kind)
-                if (kind == "earpiece") earpieceAddress = dev.address
-                else if (kind == "cardo_dmc" || kind == "sena_mesh") intercomAddress = dev.address
+                if (kind == "audio_headset") earpieceAddress = dev.address
+                else if (kind == "intercom_dmc") intercomAddress = dev.address
                 LocQVault.saveDevice(context, TrustedDevice(dev.address, name, kind, true))
             }
-            if (peers.isNotEmpty()) onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+            emitStablePeers(force = true)
         }
 
         override fun onServiceDisconnected(profile: Int) {
@@ -95,15 +125,15 @@ class LocQBluetooth(
                 BluetoothDevice.ACTION_FOUND -> {
                     val dev: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, (-75).toShort()).toInt()
-                    dev?.let { handleDiscoveredDevice(it, rssi) }
+                    dev?.let { handleDiscoveredDevice(it, rssi, null, false) }
                 }
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                     val dev: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
                     if (dev != null && state == BluetoothDevice.BOND_BONDED) {
-                        val kind = identifyKind(dev.name ?: "", dev.address)
+                        val kind = classifyDevice(dev, dev.name, false) ?: "audio_headset"
                         LocQVault.saveDevice(context, TrustedDevice(dev.address, dev.name ?: dev.address, kind, true))
-                        onStatus("Auto-paired & signed ${dev.name ?: dev.address}")
+                        onStatus("Paired & signed ${dev.name ?: dev.address}")
                         connect(dev.address)
                     }
                 }
@@ -114,35 +144,54 @@ class LocQBluetooth(
     private val leCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult?) {
             val dev = result?.device ?: return
-            val advName = result.scanRecord?.deviceName ?: dev.name ?: "BLE-${dev.address}"
-            handleDiscoveredDevice(dev, result.rssi, advName)
+            val advName = result.scanRecord?.deviceName ?: dev.name
+            val hasLocq = result.scanRecord?.serviceUuids?.contains(LOCQ_PARCEL_UUID) == true
+            handleDiscoveredDevice(dev, result.rssi, advName, hasLocq)
         }
     }
 
-    private fun handleDiscoveredDevice(dev: BluetoothDevice, rssi: Int, overrideName: String? = null) {
+    private fun handleDiscoveredDevice(dev: BluetoothDevice, rssi: Int, advName: String?, hasLocq: Boolean) {
+        val kind = classifyDevice(dev, advName, hasLocq) ?: return
         val addr = dev.address
-        val name = overrideName ?: dev.name ?: "BT-$addr"
-        val kind = identifyKind(name, addr)
+        val name = (advName ?: dev.name ?: addr).trim()
         val isConn = sockets.containsKey(addr) || gatts.containsKey(addr) ||
-            (headsetProxy?.connectedDevices?.any { it.address == addr } == true)
-        peers[addr] = BtPeer(addr, name, rssi, isConn, kind)
-        onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+            (headsetProxy?.connectedDevices?.any { it.address == addr } == true) ||
+            (a2dpProxy?.connectedDevices?.any { it.address == addr } == true)
 
+        val prev = peers[addr]
+        val stableRssi = if (prev != null && kotlin.math.abs(prev.rssi - rssi) < 4) prev.rssi else rssi
+        peers[addr] = BtPeer(addr, name, stableRssi, isConn, kind)
+        emitStablePeers(force = prev == null || prev.connected != isConn)
+
+        // Auto-connect previously signed/paired devices & Cardo/Sena DMC
         val trusted = LocQVault.loadDevices(context).any { it.address == addr && it.autoConnect }
-        if (kind == "cardo_dmc" || kind == "sena_mesh" || trusted) {
+        if ((kind == "intercom_dmc" || trusted) && !isConn) {
             if (dev.bondState != BluetoothDevice.BOND_BONDED) {
                 onStatus("Auto-pairing $name...")
                 dev.createBond()
-            } else if (!isConn) {
+            } else {
                 LocQVault.saveDevice(context, TrustedDevice(addr, name, kind, true))
                 connect(addr)
             }
         }
     }
 
+    private fun emitStablePeers(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastEmitMs < 800L) return
+        lastEmitMs = now
+        val sorted = peers.values.sortedWith(
+            compareByDescending<BtPeer> { it.connected }
+                .thenBy { categoryRank(it.kind) }
+                .thenBy { it.name.lowercase() }
+                .thenBy { it.address }
+        )
+        onPeersUpdated(sorted)
+    }
+
     fun startServer() {
         if (adapter == null || !adapter.isEnabled) {
-            onStatus("Bluetooth disabled — enable BT to scan & auto-sync")
+            onStatus("Bluetooth disabled — enable BT to scan RX/TX devices")
             return
         }
         running = true
@@ -159,17 +208,17 @@ class LocQBluetooth(
         thread(isDaemon = true) {
             try {
                 serverSocket = adapter.listenUsingInsecureRfcommWithServiceRecord("LocQMesh", LOCQ_UUID)
-                onStatus("RFCOMM + HFP/A2DP ready • Signed Vault active")
+                onStatus("Ready • Categorized RX/TX scanner & Signed Vault active")
                 while (running) {
                     val sock = serverSocket?.accept() ?: break
                     val addr = sock.remoteDevice.address
                     val name = sock.remoteDevice.name ?: addr
-                    val kind = identifyKind(name, addr)
+                    val kind = "locq_mesh"
                     sockets[addr] = sock
                     peers[addr] = BtPeer(addr, name, -50, true, kind)
                     LocQVault.saveDevice(context, TrustedDevice(addr, name, kind, true))
-                    onPeersUpdated(peers.values.sortedByDescending { it.rssi })
-                    onStatus("Connected to $name ($addr)")
+                    emitStablePeers(force = true)
+                    onStatus("LocQ peer connected: $name")
                     readLoop(addr, sock)
                 }
             } catch (e: Exception) {
@@ -182,11 +231,10 @@ class LocQBluetooth(
         val trusted = LocQVault.loadDevices(context).filter { it.autoConnect }
         trusted.forEach { td ->
             peers[td.address] = BtPeer(td.address, td.name, -60, false, td.kind)
-            if (td.kind == "earpiece") earpieceAddress = td.address
-            else if (td.kind == "cardo_dmc" || td.kind == "sena_mesh") intercomAddress = td.address
-            connect(td.address)
+            if (td.kind == "audio_headset") earpieceAddress = td.address
+            else if (td.kind == "intercom_dmc") intercomAddress = td.address
         }
-        if (trusted.isNotEmpty()) onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+        if (trusted.isNotEmpty()) emitStablePeers(force = true)
     }
 
     fun scan(longRangeDmc: Boolean) {
@@ -194,59 +242,77 @@ class LocQBluetooth(
             onStatus("Enable Bluetooth first")
             return
         }
+        // Refresh bonded RX/TX devices cleanly
         adapter.bondedDevices?.forEach { d ->
-            val kind = identifyKind(d.name ?: "", d.address)
+            val kind = classifyDevice(d, d.name, false) ?: return@forEach
             val isConn = sockets.containsKey(d.address) ||
-                (headsetProxy?.connectedDevices?.any { it.address == d.address } == true)
-            peers[d.address] = BtPeer(d.address, d.name ?: d.address, if (longRangeDmc) -56 else -64, isConn, kind)
+                (headsetProxy?.connectedDevices?.any { it.address == d.address } == true) ||
+                (a2dpProxy?.connectedDevices?.any { it.address == d.address } == true)
+            peers[d.address] = BtPeer(d.address, d.name ?: d.address, if (isConn) -50 else -62, isConn, kind)
         }
-        onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+        emitStablePeers(force = true)
 
         if (adapter.isDiscovering) adapter.cancelDiscovery()
         adapter.startDiscovery()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (!leScanning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 if (longRangeDmc) {
                     builder.setLegacy(false)
                     builder.setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
                 }
+                leScanning = true
                 adapter.bluetoothLeScanner?.startScan(null, builder.build(), leCallback)
-            } catch (_: Exception) {}
+                mainHandler.postDelayed({ stopLeScan() }, 8000L)
+            } catch (_: Exception) { leScanning = false }
         }
-        onStatus(if (longRangeDmc) "Scanning Classic + BLE Long-Range (DMC Auto-Pair)..." else "Scanning Classic + BLE nearby...")
+        onStatus(if (longRangeDmc) "Scanning RX/TX Intercoms & LocQ nodes (8s)..." else "Scanning RX/TX devices...")
+    }
+
+    private fun stopLeScan() {
+        if (!leScanning) return
+        leScanning = false
+        try { adapter?.bluetoothLeScanner?.stopScan(leCallback) } catch (_: Exception) {}
+        onStatus("Scan complete • ${peers.size} RX/TX devices")
     }
 
     fun connect(address: String) {
         val dev = adapter?.getRemoteDevice(address) ?: return
         val name = dev.name ?: peers[address]?.name ?: address
-        val kind = identifyKind(name, address)
-        if (kind == "earpiece") earpieceAddress = address else intercomAddress = address
+        val kind = peers[address]?.kind ?: classifyDevice(dev, name, false) ?: "audio_headset"
+        if (kind == "audio_headset") earpieceAddress = address else intercomAddress = address
 
         thread(isDaemon = true) {
             try {
                 if (adapter.isDiscovering) adapter.cancelDiscovery()
-                if (dev.bondState != BluetoothDevice.BOND_BONDED &&
-                    (kind == "cardo_dmc" || kind == "sena_mesh" || kind == "earpiece")
-                ) {
+                if (dev.bondState != BluetoothDevice.BOND_BONDED) {
+                    onStatus("Pairing with $name...")
                     dev.createBond()
-                }
-
-                // For Cardo / Sena / Earpiece headsets: connect system HFP + A2DP + BLE GATT!
-                if (kind == "cardo_dmc" || kind == "sena_mesh" || kind == "earpiece") {
-                    connectAudioProfiles(dev)
-                    connectGatt(dev, name, kind)
                     return@thread
                 }
 
-                // For LocQ <-> LocQ mesh peers (Windows/Ubuntu/Android): use LOCQ_UUID RFCOMM
+                if (kind == "intercom_dmc" || kind == "audio_headset") {
+                    val linked = connectAudioProfiles(dev)
+                    if (kind == "intercom_dmc") connectGatt(dev, name, kind)
+                    if (linked) {
+                        peers[address] = BtPeer(address, name, -50, true, kind)
+                        LocQVault.saveDevice(context, TrustedDevice(address, name, kind, true))
+                        emitStablePeers(force = true)
+                        onStatus("Audio HFP/A2DP active: $name")
+                    } else {
+                        onStatus("Bonded $name — tap 'Open Cardo/Sena App' or BT Settings if idle")
+                    }
+                    return@thread
+                }
+
+                // LocQ <-> LocQ mesh peer over RFCOMM
                 val sock = openLocqRfcomm(dev)
                 sockets[address] = sock
                 peers[address] = BtPeer(address, name, -52, true, kind)
                 LocQVault.saveDevice(context, TrustedDevice(address, name, kind, true))
-                onPeersUpdated(peers.values.sortedByDescending { it.rssi })
-                onStatus("RFCOMM connected to $name ($kind)")
+                emitStablePeers(force = true)
+                onStatus("LocQ Mesh connected: $name")
                 readLoop(address, sock)
             } catch (e: Exception) {
                 onStatus("Connect notice ($name): ${e.message}")
@@ -254,39 +320,49 @@ class LocQBluetooth(
         }
     }
 
-    private fun connectAudioProfiles(dev: BluetoothDevice) {
+    private fun connectAudioProfiles(dev: BluetoothDevice): Boolean {
+        var ok = false
         try {
             headsetProxy?.let { proxy ->
-                val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
-                m.invoke(proxy, dev)
+                if (proxy.connectedDevices.any { it.address == dev.address }) ok = true
+                else {
+                    val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
+                    if (m.invoke(proxy, dev) == true) ok = true
+                }
             }
         } catch (_: Exception) {}
         try {
             a2dpProxy?.let { proxy ->
-                val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
-                m.invoke(proxy, dev)
+                if (proxy.connectedDevices.any { it.address == dev.address }) ok = true
+                else {
+                    val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
+                    if (m.invoke(proxy, dev) == true) ok = true
+                }
             }
         } catch (_: Exception) {}
         routeAudioToBt()
+        return ok
     }
 
     private fun connectGatt(dev: BluetoothDevice, name: String, kind: String) {
-        dev.connectGatt(context, true, object : BluetoothGattCallback() {
+        if (gatts.containsKey(dev.address)) return
+        dev.connectGatt(context, false, object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     gatts[dev.address] = gatt
                     gatt.discoverServices()
                     peers[dev.address] = BtPeer(dev.address, name, -50, true, kind)
                     LocQVault.saveDevice(context, TrustedDevice(dev.address, name, kind, true))
-                    onPeersUpdated(peers.values.sortedByDescending { it.rssi })
-                    onStatus("Connected ($kind): $name")
+                    emitStablePeers(force = true)
+                    onStatus("DMC GATT link active: $name")
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     gatts.remove(dev.address)
+                    gatt.close()
                     peers[dev.address]?.let { peers[dev.address] = it.copy(connected = false) }
-                    onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+                    emitStablePeers(force = true)
                 }
             }
-        }, BluetoothDevice.TRANSPORT_AUTO)
+        }, BluetoothDevice.TRANSPORT_LE)
     }
 
     @Suppress("DEPRECATION")
@@ -357,7 +433,7 @@ class LocQBluetooth(
             } finally {
                 sockets.remove(addr)
                 peers[addr]?.let { peers[addr] = it.copy(connected = false) }
-                onPeersUpdated(peers.values.sortedByDescending { it.rssi })
+                emitStablePeers(force = true)
                 onStatus("Disconnected: $addr")
             }
         }
@@ -365,7 +441,7 @@ class LocQBluetooth(
 
     fun stop() {
         running = false
-        try { adapter?.bluetoothLeScanner?.stopScan(leCallback) } catch (_: Exception) {}
+        stopLeScan()
         try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         gatts.values.forEach { try { it.close() } catch (_: Exception) {} }

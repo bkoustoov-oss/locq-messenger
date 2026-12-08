@@ -12,6 +12,7 @@ let pttPressed = false;
 let lastInboxCount = 0;
 let lastConf = '';
 let speechRec = null;
+let lastPeersDigest = '';
 
 const $ = (id) => document.getElementById(id);
 
@@ -395,35 +396,56 @@ async function refreshState() {
     const peers = (s.scan && s.scan.peers) ? s.scan.peers : [];
     $('peerCount').textContent = peers.length;
 
-    const opts = peers.map((p) => `<option value="${p.id}">${p.name || p.id} [${p.kind || 'bt'}]</option>`).join('');
-    const prevTo = $('toSelect').value;
-    $('toSelect').innerHTML = peers.length === 0 ? '<option value="">-- Scan to select peer --</option>' : opts;
-    if (prevTo && peers.some((p) => p.id === prevTo)) $('toSelect').value = prevTo;
+    const digest = JSON.stringify(peers.map((p) => [p.id, p.connected, p.kind || p.category]));
+    if (digest !== lastPeersDigest) {
+      lastPeersDigest = digest;
 
-    const earPrev = $('earpieceSelect').value;
-    $('earpieceSelect').innerHTML = '<option value="">Earpiece: None</option>' + opts;
-    if (earPrev) $('earpieceSelect').value = earPrev;
+      const opts = peers.map((p) => `<option value="${p.id}">${p.name || p.id} [${p.kind || p.category || 'rxtx'}]</option>`).join('');
+      const prevTo = $('toSelect').value;
+      $('toSelect').innerHTML = peers.length === 0 ? '<option value="">-- Scan to select peer --</option>' : opts;
+      if (prevTo && peers.some((p) => p.id === prevTo)) $('toSelect').value = prevTo;
 
-    const intPrev = $('intercomSelect').value;
-    $('intercomSelect').innerHTML = '<option value="">Remote TX/RX: None (Near-Msg)</option>' + opts;
-    if (intPrev) $('intercomSelect').value = intPrev;
+      const earPeers = peers.filter((p) => (p.kind || p.category) === 'audio_headset' || (p.kind || p.category) === 'intercom_dmc');
+      const earPrev = $('earpieceSelect').value;
+      $('earpieceSelect').innerHTML = '<option value="">Earpiece: None</option>' +
+        earPeers.map((p) => `<option value="${p.id}">${p.name || p.id}</option>`).join('');
+      if (earPrev) $('earpieceSelect').value = earPrev;
 
-    if (peers.length > 0) {
-      const best = peers[0];
-      $('nearestBox').innerHTML = `<strong>Nearest:</strong> ${best.name || best.id} [${best.kind}] &bull; ${best.rssi} dBm`;
+      const intPeers = peers.filter((p) => (p.kind || p.category) === 'intercom_dmc' || (p.kind || p.category) === 'locq_mesh');
+      const intPrev = $('intercomSelect').value;
+      $('intercomSelect').innerHTML = '<option value="">Remote TX/RX: None (Near-Msg)</option>' +
+        intPeers.map((p) => `<option value="${p.id}">${p.name || p.id}</option>`).join('');
+      if (intPrev) $('intercomSelect').value = intPrev;
+
+      if (peers.length > 0) {
+        const best = peers[0];
+        $('nearestBox').innerHTML = `<strong>Primary RX/TX:</strong> ${best.name || best.id} [${best.kind || best.category}] &bull; ${best.rssi} dBm`;
+      }
+
+      const groups = [
+        { key: 'intercom_dmc', title: 'Intercom / DMC (Cardo / Sena)' },
+        { key: 'locq_mesh', title: 'LocQ Mesh Nodes' },
+        { key: 'audio_headset', title: 'Earpiece / Speaker w/ Mic' }
+      ];
+      let html = '';
+      groups.forEach((g) => {
+        const sub = peers.filter((p) => (p.kind || p.category || 'audio_headset') === g.key);
+        if (sub.length === 0) return;
+        html += `<div style="font-size:0.75rem;color:#06b6d4;font-weight:700;margin:6px 0 2px">${g.title} (${sub.length})</div>`;
+        html += sub.map((p) => {
+          const q = p.rssi >= -60 ? 'STRONG' : (p.rssi >= -75 ? 'FAIR' : 'WEAK');
+          const qc = p.rssi >= -60 ? 'sig-strong' : (p.rssi >= -75 ? 'sig-fair' : 'sig-weak');
+          return `<div class="item-row">
+            <div><strong>${p.name || p.id}</strong><span class="sig-badge ${qc}">${q}</span><br>
+            <span class="muted">${p.id} &bull; ${p.rssi} dBm</span></div>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm secondary" onclick="connectPeer('${p.id}')">${p.connected ? 'Connected' : 'Connect'}</button>
+              <button class="btn sm success" onclick="callPeer('${p.id}')">TX/RX</button>
+            </div></div>`;
+        }).join('');
+      });
+      $('peersList').innerHTML = html || '<div class="muted" style="font-size:0.84rem">No RX/TX devices found. Put Cardo/headset in pairing mode and scan.</div>';
     }
-
-    $('peersList').innerHTML = peers.map((p) => {
-      const q = p.rssi >= -60 ? 'STRONG' : (p.rssi >= -75 ? 'FAIR' : 'WEAK');
-      const qc = p.rssi >= -60 ? 'sig-strong' : (p.rssi >= -75 ? 'sig-fair' : 'sig-weak');
-      return `<div class="item-row">
-        <div><strong>${p.name || p.id}</strong><span class="sig-badge ${qc}">${q}</span> <span class="tag">${p.kind || 'bt'}</span><br>
-        <span class="muted">${p.id} &bull; ${p.rssi} dBm</span></div>
-        <div style="display:flex;gap:6px">
-          <button class="btn sm secondary" onclick="connectPeer('${p.id}')">Connect</button>
-          <button class="btn sm success" onclick="callPeer('${p.id}')">Call</button>
-        </div></div>`;
-    }).join('');
 
     const inbox = s.inbox || [];
     $('inboxCount').textContent = inbox.length;

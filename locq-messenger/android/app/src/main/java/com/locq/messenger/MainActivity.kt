@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private var isScanning = false
     private var callMuted = false
     private var callSharing = false
+    private var lastPeersDigest = ""
 
     private val mediaProjLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -121,13 +122,14 @@ class MainActivity : AppCompatActivity() {
             onPeersUpdated = { peers ->
                 runOnUiThread {
                     radarView.update(peers, isScanning, boostCheck.isChecked)
-                    peersHeader.text = "Discovered Devices (${peers.size})"
+                    peersHeader.text = "RX/TX Devices by Category (${peers.size})"
                     val ear = bt.earpieceAddress ?: "None"
                     val inter = bt.intercomAddress ?: "Near-Messaging"
                     dualRouteLabel.text = "Earpiece: $ear • Remote TX/RX: $inter"
-                    peersContainer.removeAllViews()
-                    peers.forEach { p ->
-                        peersContainer.addView(buildPeerCard(p, activePeerLabel))
+                    val digest = peers.joinToString("|") { "${it.address}:${it.connected}:${it.kind}:${it.name}" }
+                    if (digest != lastPeersDigest) {
+                        lastPeersDigest = digest
+                        renderCategorizedPeers(peers, peersContainer, activePeerLabel)
                     }
                 }
             },
@@ -163,6 +165,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<MaterialButton>(R.id.discBtn).setOnClickListener { makeDiscoverable() }
+        findViewById<MaterialButton>(R.id.cardoAppBtn).setOnClickListener {
+            launchCompanionApp(listOf("com.cardo.cardoapp"), "Cardo Connect", statusText)
+        }
+        findViewById<MaterialButton>(R.id.senaAppBtn).setOnClickListener {
+            launchCompanionApp(listOf("com.sena.senamotorcycles", "com.sena.senautility"), "Sena Motorcycles", statusText)
+        }
+        findViewById<MaterialButton>(R.id.btSettingsBtn).setOnClickListener {
+            startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        }
 
         voiceCmdBtn.setOnClickListener {
             val active = voiceCmd.toggleListening()
@@ -332,6 +343,46 @@ class MainActivity : AppCompatActivity() {
             l.contains("join dmc") -> if (!dmcActive) dmcBtn.performClick()
             l.contains("scan") -> bt.scan(true)
         }
+    }
+
+    private fun renderCategorizedPeers(
+        peers: List<BtPeer>,
+        container: LinearLayout,
+        activePeerLabel: TextView
+    ) {
+        container.removeAllViews()
+        val categories = listOf(
+            "intercom_dmc" to "Intercom / DMC (Cardo / Sena)",
+            "locq_mesh" to "LocQ Mesh Nodes",
+            "audio_headset" to "Earpiece / Speaker w/ Mic"
+        )
+        categories.forEach { (key, title) ->
+            val group = peers.filter { it.kind == key }
+            if (group.isNotEmpty()) {
+                container.addView(TextView(this).apply {
+                    text = "$title (${group.size})"
+                    setTextColor(Color.parseColor("#06B6D4"))
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(4, 14, 4, 8)
+                })
+                group.forEach { p -> container.addView(buildPeerCard(p, activePeerLabel)) }
+            }
+        }
+    }
+
+    private fun launchCompanionApp(packages: List<String>, appName: String, statusText: TextView) {
+        for (pkg in packages) {
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                startActivity(launch)
+                statusText.text = "Opened $appName — link group, then return to LocQ"
+                voiceCmd.speakConfirmation("Opening $appName")
+                return
+            }
+        }
+        statusText.text = "$appName not installed; opening Bluetooth Settings"
+        startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
     }
 
     private fun buildPeerCard(p: BtPeer, activePeerLabel: TextView): View {

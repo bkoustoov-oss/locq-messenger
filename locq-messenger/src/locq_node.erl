@@ -66,16 +66,12 @@ connect_peer(PeerId) ->
 
 identify_device(Name, Addr) ->
     L = string:lowercase(binary_to_list(<<Name/binary, " ", Addr/binary>>)),
-    case contains_any(L, ["cardo", "packtalk", "freecom", "spirit"]) of
-        true -> <<"cardo_dmc">>;
+    case contains_any(L, ["cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn"]) of
+        true -> <<"intercom_dmc">>;
         false ->
-            case contains_any(L, ["sena", "20s", "50s", "50r", "spider"]) of
-                true -> <<"sena_mesh">>;
-                false ->
-                    case contains_any(L, ["buds", "airpods", "mdr", "wh-", "wf-", "ear", "headset", "jabra", "sony"]) of
-                        true -> <<"earpiece">>;
-                        false -> <<"bt_peer">>
-                    end
+            case contains_any(L, ["locq", "oneplus", "pixel", "galaxy", "desktop", "laptop", "ubuntu", "pc"]) of
+                true -> <<"locq_mesh">>;
+                false -> <<"audio_headset">>
             end
     end.
 
@@ -222,7 +218,7 @@ scan_local(Opts) ->
     lists:foreach(fun(P) ->
         Pid = maps:get(id, P),
         Kind = maps:get(kind, P),
-        ShouldAuto = lists:member(Pid, TrustedIds) orelse (Kind =:= <<"cardo_dmc">>),
+        ShouldAuto = lists:member(Pid, TrustedIds) orelse (Kind =:= <<"intercom_dmc">>),
         case ShouldAuto of
             true ->
                 _ = locq_vault:save_device(#{id => Pid, name => maps:get(name, P, Pid), kind => Kind, auto_connect => true}),

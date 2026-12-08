@@ -18,6 +18,12 @@
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
 
+    <queries>
+        <package android:name="com.cardo.cardoapp" />
+        <package android:name="com.sena.senamotorcycles" />
+        <package android:name="com.sena.senautility" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
