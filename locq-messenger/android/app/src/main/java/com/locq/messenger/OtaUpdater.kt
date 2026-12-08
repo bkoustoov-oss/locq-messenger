@@ -102,13 +102,16 @@ object OtaUpdater {
                 val dlConn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                     setRequestProperty("User-Agent", "LocQ-Android-OTA")
                     instanceFollowRedirects = true
+                    connectTimeout = 10000
+                    readTimeout = 20000
                 }
                 val total = dlConn.contentLength
                 val outDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
+                outDir.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { it.delete() }
                 val apkFile = File(outDir, "locq-messenger-$tag.apk")
                 dlConn.inputStream.use { inp ->
                     FileOutputStream(apkFile).use { out ->
-                        val buf = ByteArray(8192)
+                        val buf = ByteArray(65536)
                         var copied = 0L
                         while (true) {
                             val n = inp.read(buf)
@@ -119,6 +122,8 @@ object OtaUpdater {
                                 onProgress(((copied * 100) / total).toInt().coerceIn(0, 100))
                             }
                         }
+                        out.flush()
+                        out.fd.sync()
                     }
                 }
                 onProgress(100)
@@ -126,12 +131,22 @@ object OtaUpdater {
                 val uri = FileProvider.getUriForFile(
                     context, "${context.packageName}.fileprovider", apkFile
                 )
-                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
+                val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = uri
+                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                    putExtra(Intent.EXTRA_RETURN_RESULT, true)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 onStatus("Launching installer for v$tag...")
-                context.startActivity(installIntent)
+                try {
+                    context.startActivity(installIntent)
+                } catch (_: Exception) {
+                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(viewIntent)
+                }
             } catch (e: Exception) {
                 onStatus("OTA error: ${e.message}")
             }

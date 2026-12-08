@@ -11,12 +11,15 @@ android {
         applicationId = "com.locq.messenger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     signingConfigs {
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
             val ksPath = System.getenv("LOCQ_KEYSTORE_PATH")
             if (!ksPath.isNullOrEmpty() && file(ksPath).exists()) {
                 storeFile = file(ksPath)

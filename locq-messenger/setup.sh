@@ -58,9 +58,9 @@ ensure_apt_packages() {
   )
 
   if [ "$UPDATE" -eq 1 ]; then
-    $SUDO apt-get install -y --only-upgrade "${pkgs[@]}" || $SUDO apt-get install -y "${pkgs[@]}"
+    $SUDO apt-get install -y --no-install-recommends --only-upgrade "${pkgs[@]}" || $SUDO apt-get install -y --no-install-recommends "${pkgs[@]}"
   else
-    $SUDO apt-get install -y "${pkgs[@]}"
+    $SUDO apt-get install -y --no-install-recommends "${pkgs[@]}"
   fi
 
   ok "Erlang/OTP $(erl -noshell -eval 'io:format("~s", [erlang:system_info(otp_release)]), halt().') ready."

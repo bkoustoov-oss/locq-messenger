@@ -108,7 +108,12 @@ function Install-ErlangPortable {
     }
     New-Item -ItemType Directory -Path $LocalErl -Force | Out-Null
     Write-Host "    Extracting to $LocalErl..."
-    Expand-Archive -Path $zipPath -DestinationPath $LocalErl -Force
+    if (Get-Command "tar.exe" -ErrorAction SilentlyContinue) {
+        & tar.exe -xf $zipPath -C $LocalErl
+    } else {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $LocalErl)
+    }
     Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 
     # If the zip extracted into a nested subfolder, flatten or locate bin\erl.exe
@@ -222,6 +227,7 @@ function Build-And-Test {
     try {
         New-Item -ItemType Directory -Path "ebin" -Force | Out-Null
         if (Test-Path "native\locq_bt_win.cs") {
+            Get-Process -Name "locq_bt_win" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $csc = Get-ChildItem "C:\Windows\Microsoft.NET\Framework64\v4*\csc.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($csc) {
                 & $csc.FullName /nologo /optimize /out:"priv\locq_bt_win.exe" "native\locq_bt_win.cs"

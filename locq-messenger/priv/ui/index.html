@@ -3,32 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LocQ Messenger — Real Bluetooth Mesh &amp; DMC Intercom</title>
+  <title>LocQ Mesh — Tactical Bluetooth &amp; DMC Intercom</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo-dot"></div>
+      <img src="logo.svg" alt="LocQ Logo" class="brand-logo">
       <div>
-        <h1>LOCQ <span class="badge">LIVE BT</span></h1>
-        <p class="subtitle">Zero-SIM Bluetooth Mesh &bull; E2E X25519 + AES-256-GCM &bull; Cardo-Style DMC</p>
+        <h1>LOCQ <span class="badge">MESH v1.0.3</span></h1>
+        <p class="subtitle">Zero-SIM Bluetooth Mesh &bull; X25519 + AES-256-GCM &bull; Cardo DMC &bull; AGPL-2.0</p>
       </div>
     </div>
     <div class="telemetry">
-      <div class="pill" id="adapterPill">Adapter: <strong id="adapterName">...</strong></div>
+      <div class="pill" id="adapterPill">Radio: <strong id="adapterName">...</strong></div>
       <div class="pill" id="chanPill">RF Ch: <strong id="rfChannel">7</strong></div>
       <div class="pill" id="evasionPill">Evasions: <strong id="evasionCount">0</strong></div>
       <div class="pill status-ok" id="voicePill">DMC: <strong id="voiceMode">IDLE</strong></div>
-      <button id="advBtn" class="btn secondary sm">Discoverable: OFF</button>
+      <button id="advBtn" class="btn secondary sm">Discoverable: ON</button>
     </div>
   </header>
 
   <main class="grid">
-    <!-- Panel 1: Real Local Section Scanner & Radar (Increased Field) -->
     <section class="card scanner-card">
       <div class="card-head">
-        <h2>Local Bluetooth Scanner</h2>
+        <h2>Local Section Radar</h2>
         <span class="tag" id="fieldBadge">STANDARD FIELD</span>
       </div>
 
@@ -39,7 +39,7 @@
         </div>
         <label class="toggle-btn">
           <input type="checkbox" id="boostToggle">
-          <span>Increased Field (Active Inquiry + 2.5&times; Range)</span>
+          <span>Increased Field (Active Inquiry + 2.5&times;)</span>
         </label>
         <button id="scanBtn" class="btn primary">Scan Local Area</button>
       </div>
@@ -56,7 +56,6 @@
       </div>
     </section>
 
-    <!-- Panel 2: Cardo Packtalk Edge Style DMC Intercom & Real Mic Audio -->
     <section class="card intercom-card">
       <div class="card-head">
         <h2>Packtalk DMC Intercom &amp; Voice</h2>
@@ -65,7 +64,7 @@
 
       <div class="dmc-dial">
         <div class="channel-box">
-          <label for="dmcChannel">DMC Group Channel</label>
+          <label for="dmcChannelDisplay">DMC Group Channel</label>
           <div class="channel-row">
             <button id="chDown" class="btn icon">&minus;</button>
             <span id="dmcChannelDisplay" class="ch-num">CH 01</span>
@@ -81,7 +80,7 @@
       <div class="voice-controls">
         <button id="muteBtn" class="btn secondary">Mic: LIVE</button>
         <button id="pttBtn" class="btn secondary">Mode: VOX (Open Mic)</button>
-        <button id="pttHoldBtn" class="btn primary" style="display:none">Hold to Talk (PTT)</button>
+        <button id="pttHoldBtn" class="btn warning" style="display:none">HOLD TO TALK (PTT)</button>
       </div>
 
       <div class="audio-meter">
@@ -91,11 +90,11 @@
         <div class="meter-bars" id="meterBars">
           <span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span><span></span>
         </div>
       </div>
     </section>
 
-    <!-- Panel 3: E2E Encrypted Messaging, Live Inbox & Hold-and-Forward -->
     <section class="card msg-card">
       <div class="card-head">
         <h2>E2E Messaging (Self-Destructing)</h2>
@@ -103,13 +102,13 @@
       </div>
 
       <div class="form-row">
-        <input id="fromInput" value="Local-Node" placeholder="Your Node ID">
+        <input id="fromInput" value="Local-Node" placeholder="Your Callsign">
         <select id="toSelect">
           <option value="">-- Scan to select peer --</option>
         </select>
       </div>
       <div class="form-row">
-        <input id="msgInput" placeholder="Type encrypted message (auto-wipes on delivery)...">
+        <input id="msgInput" placeholder="Type encrypted message (auto-wipes on ACK)...">
         <button id="sendBtn" class="btn primary">Send E2E</button>
       </div>
       <div id="sendResult" class="result-banner"></div>
@@ -130,7 +129,6 @@
       </div>
     </section>
 
-    <!-- Panel 4: Mesh Links & Jamming Evasion -->
     <section class="card links-card">
       <div class="card-head">
         <h2>Mesh Links &amp; RF Jamming Evasion</h2>

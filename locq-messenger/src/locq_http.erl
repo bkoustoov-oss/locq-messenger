@@ -209,6 +209,8 @@ route(<<"GET">>, <<"/style.css">>, _Body) ->
     serve_ui("style.css", <<"text/css; charset=utf-8">>);
 route(<<"GET">>, <<"/app.js">>, _Body) ->
     serve_ui("app.js", <<"application/javascript; charset=utf-8">>);
+route(<<"GET">>, <<"/logo.svg">>, _Body) ->
+    serve_ui("logo.svg", <<"image/svg+xml">>);
 
 route(<<"GET">>, <<"/api/state">>, _Body) ->
     json_ok(build_state());

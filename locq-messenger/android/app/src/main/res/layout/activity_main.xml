@@ -26,6 +26,13 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="LocQ Logo"
+                    android:src="@drawable/ic_locq_logo" />
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -39,14 +46,14 @@
                         android:letterSpacing="0.06"
                         android:text="LOCQ MESH"
                         android:textColor="#F1F5F9"
-                        android:textSize="22sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/versionBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="v1.0.2 • AGPL-2.0 • Zero-SIM BT"
+                        android:text="v1.0.3 • AGPL-2.0 • Zero-SIM BT"
                         android:textColor="#06B6D4"
                         android:textSize="12sp"
                         android:textStyle="bold" />

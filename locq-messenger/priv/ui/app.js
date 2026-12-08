@@ -7,6 +7,7 @@ let audioCtx = null;
 let micStream = null;
 let micProcessor = null;
 let pttPressed = false;
+let lastInboxCount = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -96,6 +97,9 @@ $('radiusSlider').addEventListener('input', updateRadiusLabel);
 $('boostToggle').addEventListener('change', updateRadiusLabel);
 
 $('scanBtn').addEventListener('click', async () => {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
   $('scanBtn').disabled = true;
   $('scanBtn').textContent = 'Scanning Radio...';
   try {
@@ -343,22 +347,30 @@ async function refreshState() {
       $('nearestBox').innerHTML = '<span class="muted">No Bluetooth devices in current scan. Click <strong>Scan Local Area</strong>.</span>';
     }
 
-    $('peersList').innerHTML = peers.map((p) => `
+    $('peersList').innerHTML = peers.map((p) => {
+      const q = p.rssi >= -60 ? 'STRONG' : (p.rssi >= -75 ? 'FAIR' : 'WEAK');
+      const qc = p.rssi >= -60 ? 'sig-strong' : (p.rssi >= -75 ? 'sig-fair' : 'sig-weak');
+      return `
       <div class="item-row">
         <div>
-          <strong>${p.name || p.id}</strong> <span class="muted">(${p.id})</span><br>
+          <strong>${p.name || p.id}</strong><span class="sig-badge ${qc}">${q}</span> <span class="muted">(${p.id})</span><br>
           <span class="muted">RSSI ${p.rssi} dBm &bull; Stab ${p.stability} &bull; ${p.connected ? 'CONNECTED' : 'Discovered'}</span>
         </div>
         <div style="display:flex;gap:6px">
           <button class="btn sm secondary" onclick="connectPeer('${p.id}')">Connect</button>
           <button class="btn sm success" onclick="callPeer('${p.id}')">Call</button>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
 
     // Live ephemeral inbox
     const inbox = s.inbox || [];
     $('inboxCount').textContent = inbox.length;
+    if (inbox.length > lastInboxCount && 'Notification' in window && Notification.permission === 'granted') {
+      const latest = inbox[0];
+      new Notification(`LocQ Message from ${latest.from}`, { body: latest.text, icon: 'logo.svg' });
+    }
+    lastInboxCount = inbox.length;
     $('inboxList').innerHTML = inbox.length === 0
       ? '<div class="muted" style="font-size:0.84rem">No incoming messages.</div>'
       : inbox.map((m) => `
