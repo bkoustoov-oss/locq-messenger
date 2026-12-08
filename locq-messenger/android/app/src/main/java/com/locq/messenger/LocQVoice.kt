@@ -9,7 +9,10 @@ import android.media.MediaRecorder
 import kotlin.concurrent.thread
 
 @SuppressLint("MissingPermission")
-class LocQVoice(private val sendVoiceFrame: (Int, ByteArray) -> Unit) {
+class LocQVoice(
+    private val sendVoiceFrame: (Int, ByteArray) -> Unit,
+    private val onAudioLevel: (Float) -> Unit = {}
+) {
     private val sampleRate = 16000
     private val minBuf = AudioRecord.getMinBufferSize(
         sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -17,6 +20,8 @@ class LocQVoice(private val sendVoiceFrame: (Int, ByteArray) -> Unit) {
 
     @Volatile var activeChannel: Int = 0 // 0 = idle, 1..15 = DMC channel
     @Volatile var muted: Boolean = false
+    @Volatile var pttMode: Boolean = false
+    @Volatile var pttPressed: Boolean = false
     private var recorder: AudioRecord? = null
     private var player: AudioTrack? = null
 
@@ -67,10 +72,23 @@ class LocQVoice(private val sendVoiceFrame: (Int, ByteArray) -> Unit) {
             val buf = ByteArray(1024)
             while (activeChannel > 0 && recorder != null) {
                 val n = recorder?.read(buf, 0, buf.size) ?: break
-                if (n > 0 && !muted) {
+                val canTx = !muted && (!pttMode || pttPressed)
+                if (n > 0 && canTx) {
+                    var sum = 0.0
+                    var i = 0
+                    while (i + 1 < n) {
+                        val s = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort()
+                        sum += s * s
+                        i += 2
+                    }
+                    val rms = kotlin.math.sqrt(sum / (n / 2).coerceAtLeast(1)).toFloat() / 6000f
+                    onAudioLevel(rms.coerceIn(0f, 1f))
                     sendVoiceFrame(activeChannel, buf.copyOf(n))
+                } else {
+                    onAudioLevel(0f)
                 }
             }
+            onAudioLevel(0f)
         }
     }
 
