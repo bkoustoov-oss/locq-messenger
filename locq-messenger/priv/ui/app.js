@@ -497,11 +497,13 @@ async function refreshState() {
         if (sub.length === 0) return;
         html += `<div style="font-size:0.75rem;color:#06b6d4;font-weight:700;margin:6px 0 2px">${g.title} (${sub.length})</div>`;
         html += sub.map((p) => {
-          const q = p.rssi >= -60 ? 'STRONG' : (p.rssi >= -75 ? 'FAIR' : 'WEAK');
-          const qc = p.rssi >= -60 ? 'sig-strong' : (p.rssi >= -75 ? 'sig-fair' : 'sig-weak');
+          const hasRssi = p.rssi && p.rssi < 0;
+          const rssiLabel = hasRssi ? `${p.rssi} dBm` : 'Classic BT';
+          const q = !hasRssi ? (p.connected ? 'LINKED' : 'READY') : (p.rssi >= -60 ? 'STRONG' : (p.rssi >= -75 ? 'FAIR' : 'WEAK'));
+          const qc = (!hasRssi || p.rssi >= -60) ? 'sig-strong' : (p.rssi >= -75 ? 'sig-fair' : 'sig-weak');
           return `<div class="item-row">
             <div><strong>${p.name || p.id}</strong><span class="sig-badge ${qc}">${q}</span><br>
-            <span class="muted">${p.id} &bull; ${p.rssi} dBm</span></div>
+            <span class="muted">${p.id} &bull; ${rssiLabel}</span></div>
             <div style="display:flex;gap:6px">
               <button class="btn sm secondary" onclick="connectPeer('${p.id}')">${p.connected ? 'Connected' : 'Connect'}</button>
               <button class="btn sm success" onclick="callPeer('${p.id}')">TX/RX</button>

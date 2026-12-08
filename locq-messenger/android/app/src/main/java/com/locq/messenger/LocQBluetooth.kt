@@ -81,19 +81,25 @@ class LocQBluetooth(
             if (isExcluded(dev, name)) return null
             val l = "$name ${mfgName ?: ""}".lowercase()
 
+            // Generic identification: Cardo/Sena vendor OUIs, GATT Manufacturer 0x2A29, or known intercom firmware names
             val m = dev.address.uppercase()
-            if (m.startsWith("00:0A:9B") || m.startsWith("00:19:01") ||
-                l.contains("pegasus") || (l.contains("edge") && !l.contains("motorola")) ||
-                listOf("cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com").any { l.contains(it) }) {
+            val isVendorOui = m.startsWith("00:0A:9B") || m.startsWith("00:19:01")
+            val isIntercomBrand = listOf(
+                "cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k",
+                "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com"
+            ).any { l.contains(it) }
+            if (isVendorOui || isIntercomBrand) {
                 return "intercom_dmc"
             }
             if (hasLocqUuid || l.contains("locq")) {
                 return "locq_mesh"
             }
             val major = dev.bluetoothClass?.majorDeviceClass ?: 0
+            val dc = dev.bluetoothClass?.deviceClass ?: 0
             val hasAudioSvc = dev.bluetoothClass?.hasService(BluetoothClass.Service.AUDIO) == true
             if (major == BluetoothClass.Device.Major.AUDIO_VIDEO || hasAudioSvc ||
-                listOf("srs-", "mdr-", "wh-", "wf-", "buds", "airpods", "jabra", "headset", "ear", "bose", "jbl").any { l.contains(it) }
+                dc == BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET ||
+                dc == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE
             ) {
                 return "audio_headset"
             }

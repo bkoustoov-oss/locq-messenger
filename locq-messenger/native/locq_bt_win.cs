@@ -280,8 +280,9 @@ namespace LocQBtWin {
                             continue;
                         }
                         bool isConn = di.fConnected || Connections.ContainsKey(mac) || BleConnections.ContainsKey(mac);
-                        int rssi = isConn ? -50 : (di.fAuthenticated ? -62 : -72);
-                        double dist = isConn ? 8.0 : (di.fAuthenticated ? 20.0 : 40.0);
+                        // Win32 BLUETOOTH_DEVICE_INFO does not expose Classic RSSI; report 0 (Classic) rather than a fake RSSI
+                        int rssi = 0;
+                        double dist = isConn ? 5.0 : 15.0;
                         double stab = isConn ? 9.4 : (di.fAuthenticated ? 7.8 : 5.8);
 
                         items[cat + "|" + name + "|" + mac] = string.Format(CultureInfo.InvariantCulture,
