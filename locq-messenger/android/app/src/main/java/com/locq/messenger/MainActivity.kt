@@ -520,6 +520,14 @@ class MainActivity : AppCompatActivity() {
         if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 100) {
+            bt.startServer()
+            bt.scan(true)
+        }
+    }
+
     override fun onDestroy() {
         musicShare.stop()
         voiceCmd.destroy()

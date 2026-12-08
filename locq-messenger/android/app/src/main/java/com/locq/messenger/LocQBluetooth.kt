@@ -83,6 +83,7 @@ class LocQBluetooth(
 
             val m = dev.address.uppercase()
             if (m.startsWith("00:0A:9B") || m.startsWith("00:19:01") ||
+                l.contains("pegasus") || (l.contains("edge") && !l.contains("motorola")) ||
                 listOf("cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com").any { l.contains(it) }) {
                 return "intercom_dmc"
             }
@@ -90,7 +91,8 @@ class LocQBluetooth(
                 return "locq_mesh"
             }
             val major = dev.bluetoothClass?.majorDeviceClass ?: 0
-            if (major == BluetoothClass.Device.Major.AUDIO_VIDEO ||
+            val hasAudioSvc = dev.bluetoothClass?.hasService(BluetoothClass.Service.AUDIO) == true
+            if (major == BluetoothClass.Device.Major.AUDIO_VIDEO || hasAudioSvc ||
                 listOf("srs-", "mdr-", "wh-", "wf-", "buds", "airpods", "jabra", "headset", "ear", "bose", "jbl").any { l.contains(it) }
             ) {
                 return "audio_headset"
