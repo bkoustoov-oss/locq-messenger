@@ -19,6 +19,7 @@ start(Port) ->
         undefined ->
             Pid = spawn(fun() ->
                 ok = locq_node:start(),
+                _ = locq_node:advertise(true),
                 listen_loop(Port)
             end),
             register(locq_http_server, Pid),

@@ -58,13 +58,23 @@ class MainActivity : AppCompatActivity() {
                     is LocQWire.VoiceFrame -> voice.playIncoming(decoded.channel, decoded.audio)
                     is LocQWire.TextFrame -> {
                         bt.sendFrame(addr, LocQWire.encodeAck(decoded.id))
+                        NotificationHelper.show(
+                            this,
+                            "LocQ Message from ${decoded.from}",
+                            decoded.text
+                        )
                         runOnUiThread {
                             inboxText.text = "From ${decoded.from}: ${decoded.text} (ACK sent)"
                         }
                     }
                 }
             },
-            onStatus = { msg -> runOnUiThread { statusText.text = msg } }
+            onStatus = { msg ->
+                if (msg.startsWith("Connected to ") || msg.startsWith("RFCOMM connected to ")) {
+                    NotificationHelper.show(this, "LocQ Peer Connected", msg)
+                }
+                runOnUiThread { statusText.text = msg }
+            }
         )
 
         findViewById<Button>(R.id.scanBtn).setOnClickListener {
@@ -102,8 +112,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        NotificationHelper.ensureChannel(this)
         requestAllPermissions()
         bt.startServer()
+        OtaUpdater.checkAndInstall(this, notifyOnlyIfAvailable = true) { msg ->
+            runOnUiThread { statusText.text = msg }
+        }
     }
 
     private fun requestAllPermissions() {
@@ -115,6 +129,9 @@ class MainActivity : AppCompatActivity() {
             perms.add(Manifest.permission.BLUETOOTH_SCAN)
             perms.add(Manifest.permission.BLUETOOTH_CONNECT)
             perms.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED

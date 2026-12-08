@@ -66,7 +66,7 @@ class LocQBluetooth(
         context.registerReceiver(receiver, IntentFilter(BluetoothDevice.ACTION_FOUND))
         thread(isDaemon = true) {
             try {
-                serverSocket = adapter.listenUsingRfcommWithServiceRecord("LocQMesh", LOCQ_UUID)
+                serverSocket = adapter.listenUsingInsecureRfcommWithServiceRecord("LocQMesh", LOCQ_UUID)
                 onStatus("RFCOMM server listening for LocQ peers")
                 while (running) {
                     val sock = serverSocket?.accept() ?: break
@@ -104,8 +104,7 @@ class LocQBluetooth(
         thread(isDaemon = true) {
             try {
                 if (adapter.isDiscovering) adapter.cancelDiscovery()
-                val sock = dev.createRfcommSocketToServiceRecord(LOCQ_UUID)
-                sock.connect()
+                val sock = openClientSocket(dev)
                 sockets[address] = sock
                 peers[address] = BtPeer(address, dev.name ?: address, -52, true)
                 onPeersUpdated(peers.values.sortedByDescending { it.rssi })
@@ -115,6 +114,28 @@ class LocQBluetooth(
                 onStatus("Connect failed ($address): ${e.message}")
             }
         }
+    }
+
+    private fun openClientSocket(dev: BluetoothDevice): BluetoothSocket {
+        // 1. Standard secure SDP RFCOMM
+        try {
+            val s = dev.createRfcommSocketToServiceRecord(LOCQ_UUID)
+            s.connect()
+            return s
+        } catch (_: Exception) { }
+
+        // 2. Insecure SDP RFCOMM (avoids SSP/PIN timeout with Windows)
+        try {
+            val s = dev.createInsecureRfcommSocketToServiceRecord(LOCQ_UUID)
+            s.connect()
+            return s
+        } catch (_: Exception) { }
+
+        // 3. Channel 1 RFCOMM fallback
+        val m = dev.javaClass.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType)
+        val s = m.invoke(dev, 1) as BluetoothSocket
+        s.connect()
+        return s
     }
 
     fun sendFrame(address: String, payload: ByteArray): Boolean {

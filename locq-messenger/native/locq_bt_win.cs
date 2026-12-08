@@ -121,6 +121,48 @@ namespace LocQBtWin {
         [DllImport("Ws2_32.dll", SetLastError = true)]
         static extern int closesocket(IntPtr s);
 
+        [DllImport("Ws2_32.dll", SetLastError = true)]
+        static extern int getsockname(IntPtr s, ref SOCKADDR_BTH name, ref int namelen);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct SOCKET_ADDRESS {
+            public IntPtr lpSockaddr;
+            public int iSockaddrLength;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CSADDR_INFO {
+            public SOCKET_ADDRESS LocalAddr;
+            public SOCKET_ADDRESS RemoteAddr;
+            public int iSocketType;
+            public int iProtocol;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct WSAQUERYSET {
+            public int dwSize;
+            public string lpszServiceInstanceName;
+            public IntPtr lpServiceClassId;
+            public IntPtr lpVersion;
+            public string lpszComment;
+            public int dwNameSpace;
+            public IntPtr lpNSProviderId;
+            public string lpszContext;
+            public int dwNumberOfProtocols;
+            public IntPtr lpafpProtocols;
+            public string lpszQueryString;
+            public int dwNumberOfCsAddrs;
+            public IntPtr lpcsaBuffer;
+            public int dwOutputFlags;
+            public IntPtr lpBlob;
+        }
+
+        [DllImport("Ws2_32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern int WSASetService(ref WSAQUERYSET lpqsRegInfo, int essoperation, int dwControlFlags);
+
+        const int NS_BTH = 16;
+        const int RNRSERVICE_REGISTER = 0;
+
         static readonly Guid LOCQ_UUID = new Guid("e2e010c9-0001-4000-8000-00805f9b34fb");
         static readonly IntPtr INVALID_SOCKET = new IntPtr(-1);
         static readonly object StdoutLock = new object();
@@ -213,6 +255,7 @@ namespace LocQBtWin {
                     };
                     if (bind(ListenSock, ref addr, Marshal.SizeOf(typeof(SOCKADDR_BTH))) == 0 &&
                         listen(ListenSock, 4) == 0) {
+                        RegisterSdp(ListenSock);
                         var t = new Thread(AcceptLoop) { IsBackground = true };
                         t.Start();
                         Emit("ADVERTISE ok");
@@ -229,6 +272,40 @@ namespace LocQBtWin {
                 ListenSock = INVALID_SOCKET;
             }
             Emit("ADVERTISE ok");
+        }
+
+        static void RegisterSdp(IntPtr sock) {
+            try {
+                var boundAddr = new SOCKADDR_BTH();
+                int len = Marshal.SizeOf(typeof(SOCKADDR_BTH));
+                if (getsockname(sock, ref boundAddr, ref len) != 0) return;
+
+                IntPtr pAddr = Marshal.AllocHGlobal(len);
+                Marshal.StructureToPtr(boundAddr, pAddr, false);
+
+                var cs = new CSADDR_INFO {
+                    LocalAddr = new SOCKET_ADDRESS { lpSockaddr = pAddr, iSockaddrLength = len },
+                    RemoteAddr = new SOCKET_ADDRESS { lpSockaddr = IntPtr.Zero, iSockaddrLength = 0 },
+                    iSocketType = SOCK_STREAM,
+                    iProtocol = BTHPROTO_RFCOMM
+                };
+                IntPtr pCs = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(CSADDR_INFO)));
+                Marshal.StructureToPtr(cs, pCs, false);
+
+                IntPtr pGuid = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(Guid)));
+                Marshal.StructureToPtr(LOCQ_UUID, pGuid, false);
+
+                var qs = new WSAQUERYSET {
+                    dwSize = Marshal.SizeOf(typeof(WSAQUERYSET)),
+                    lpszServiceInstanceName = "LocQMesh",
+                    lpServiceClassId = pGuid,
+                    lpszComment = "LocQ Bluetooth Mesh",
+                    dwNameSpace = NS_BTH,
+                    dwNumberOfCsAddrs = 1,
+                    lpcsaBuffer = pCs
+                };
+                WSASetService(ref qs, RNRSERVICE_REGISTER, 0);
+            } catch { }
         }
 
         static void AcceptLoop() {
