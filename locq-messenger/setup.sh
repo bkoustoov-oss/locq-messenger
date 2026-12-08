@@ -14,11 +14,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UPDATE=0
 SKIP_BUILD=0
+WITH_ANDROID=0
 
 for arg in "$@"; do
   case "$arg" in
     --update) UPDATE=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
+    --with-android) WITH_ANDROID=1 ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
@@ -122,12 +124,44 @@ build_and_test() {
     erl -noshell -pa ebin -eval "case eunit:test([$mods], [verbose]) of ok -> halt(0); _ -> halt(1) end."
     ok "All EUnit tests passed!"
   fi
+  erl -noshell -pa ebin -eval "locq_integrity:sign_executables(), halt(0)."
+  ok "Cryptographically signed BEAM modules & native binaries (Ed25519 + SHA-256)."
+}
+
+ensure_android() {
+  step "Checking Local Gradle & Android SDK (Ubuntu)..."
+  $SUDO apt-get install -y --no-install-recommends openjdk-17-jdk unzip wget || true
+  local gradle_dir="$HOME/.local/share/locq/gradle"
+  if ! command -v gradle >/dev/null 2>&1; then
+    mkdir -p "$gradle_dir"
+    curl -fsSL "https://services.gradle.org/distributions/gradle-8.9-bin.zip" -o /tmp/gradle-8.9-bin.zip
+    unzip -q -o /tmp/gradle-8.9-bin.zip -d "$gradle_dir"
+    rm -f /tmp/gradle-8.9-bin.zip
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$gradle_dir/gradle-8.9/bin/gradle" "$HOME/.local/bin/gradle"
+  fi
+  local sdk_root="$HOME/Android/Sdk"
+  if [ ! -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]; then
+    mkdir -p "$sdk_root/cmdline-tools"
+    curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-linux.zip
+    unzip -q -o /tmp/cmdline-linux.zip -d /tmp/cmdline-linux-extract
+    mv /tmp/cmdline-linux-extract/cmdline-tools "$sdk_root/cmdline-tools/latest"
+    rm -rf /tmp/cmdline-linux.zip /tmp/cmdline-linux-extract
+  fi
+  export ANDROID_HOME="$sdk_root"
+  yes | "$sdk_root/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null || true
+  echo "no" | "$sdk_root/cmdline-tools/latest/bin/avdmanager" create avd -n "LocQ_Pixel_API34" -k "system-images;android-34;google_apis;x86_64" --device "pixel_6" --force >/dev/null 2>&1 || true
+  printf 'sdk.dir=%s\n' "$sdk_root" > "$SCRIPT_DIR/android/local.properties"
+  ok "Android SDK & Gradle ready at $sdk_root"
 }
 
 echo "=== LocQ Messenger Ubuntu Setup ==="
 ensure_apt_packages
 ensure_rebar3
 check_bluetooth
+if [ "$WITH_ANDROID" -eq 1 ]; then
+  ensure_android
+fi
 if [ "$SKIP_BUILD" -eq 0 ]; then
   build_and_test
 fi

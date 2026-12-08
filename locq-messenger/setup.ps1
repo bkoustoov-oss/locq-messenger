@@ -16,7 +16,8 @@
 [CmdletBinding()]
 param(
     [switch]$Update,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$WithAndroid
 )
 
 $ErrorActionPreference = "Stop"
@@ -251,15 +252,62 @@ function Build-And-Test {
             & erlc -o ebin -I $eunitInc @testFiles
             if ($LASTEXITCODE -ne 0) { throw "Compilation of test/*.erl failed." }
 
-            $mods = ($testFiles | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) }) -join ", "
-            Write-Host "    Running EUnit suites: $mods"
-            & erl -noshell -pa ebin -eval "case eunit:test([$mods], [verbose]) of ok -> halt(0); _ -> halt(1) end."
-            if ($LASTEXITCODE -ne 0) { throw "One or more EUnit tests failed." }
-            Write-Ok "All EUnit tests passed!"
+        $mods = ($testFiles | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) }) -join ", "
+        Write-Host "    Running EUnit suites: $mods"
+        & erl -noshell -pa ebin -eval "case eunit:test([$mods], [verbose]) of ok -> halt(0); _ -> halt(1) end."
+        if ($LASTEXITCODE -ne 0) { throw "One or more EUnit tests failed." }
+        Write-Ok "All EUnit tests passed!"
         }
+        & erl -noshell -pa ebin -eval "locq_integrity:sign_executables(), halt(0)."
+        Write-Ok "Cryptographically signed BEAM modules & native binaries (Ed25519 + SHA-256)."
     } finally {
         Pop-Location
     }
+}
+
+function Ensure-AndroidToolchain {
+    Write-Step "Checking Local Gradle & Android SDK/Emulator..."
+    $jdkDir = (Get-ChildItem "C:\Program Files\Microsoft\jdk-*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+    if ($jdkDir) {
+        [Environment]::SetEnvironmentVariable("JAVA_HOME", $jdkDir, "User")
+        $env:JAVA_HOME = $jdkDir
+    }
+    $gradleRoot = Join-Path $env:LOCALAPPDATA "LocQ\gradle"
+    $gradleHome = Join-Path $gradleRoot "gradle-8.9"
+    if (-not (Test-Path (Join-Path $gradleHome "bin\gradle.bat"))) {
+        New-Item -ItemType Directory -Path $gradleRoot -Force | Out-Null
+        $gZip = Join-Path $env:TEMP "gradle-8.9-bin.zip"
+        Invoke-WebRequest -Uri "https://services.gradle.org/distributions/gradle-8.9-bin.zip" -OutFile $gZip
+        & tar.exe -xf $gZip -C $gradleRoot
+        Remove-Item $gZip -Force -ErrorAction SilentlyContinue
+    }
+    Ensure-UserPath (Join-Path $gradleHome "bin")
+
+    $sdkRoot = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+    $sdkMgr = Join-Path $sdkRoot "cmdline-tools\latest\bin\sdkmanager.bat"
+    if (-not (Test-Path $sdkMgr)) {
+        $cZip = Join-Path $env:TEMP "cmdline-tools.zip"
+        Invoke-WebRequest -Uri "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip" -OutFile $cZip
+        $tmp = Join-Path $env:TEMP "cmdline-extract"
+        if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        & tar.exe -xf $cZip -C $tmp
+        New-Item -ItemType Directory -Path (Join-Path $sdkRoot "cmdline-tools") -Force | Out-Null
+        Move-Item (Join-Path $tmp "cmdline-tools") (Join-Path $sdkRoot "cmdline-tools\latest")
+        Remove-Item $cZip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    [Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdkRoot, "User")
+    $env:ANDROID_HOME = $sdkRoot
+    ("y`n" * 40) | & $sdkMgr "platform-tools" "platforms;android-34" "build-tools;34.0.0" "emulator" "system-images;android-34;google_apis;x86_64" | Out-Null
+    $avdMgr = Join-Path $sdkRoot "cmdline-tools\latest\bin\avdmanager.bat"
+    if ((& $avdMgr list avd) -notmatch "LocQ_Pixel_API34") {
+        "no" | & $avdMgr create avd -n "LocQ_Pixel_API34" -k "system-images;android-34;google_apis;x86_64" --device "pixel_6" --force | Out-Null
+    }
+    Ensure-UserPath (Join-Path $sdkRoot "platform-tools")
+    Ensure-UserPath (Join-Path $sdkRoot "emulator")
+    $escapedSdk = $sdkRoot -replace "\\", "\\"
+    "sdk.dir=$escapedSdk" | Set-Content -Path (Join-Path $ScriptDir "android\local.properties") -Encoding ASCII
+    Write-Ok "Gradle 8.9, Android SDK 34, and AVD LocQ_Pixel_API34 ready."
 }
 
 # --- Main ---
@@ -267,6 +315,9 @@ Write-Host "=== LocQ Messenger Windows Setup ===" -ForegroundColor Magenta
 Ensure-Erlang
 Ensure-Rebar3
 Check-Bluetooth
+if ($WithAndroid) {
+    Ensure-AndroidToolchain
+}
 if (-not $SkipBuild) {
     Build-And-Test
 }

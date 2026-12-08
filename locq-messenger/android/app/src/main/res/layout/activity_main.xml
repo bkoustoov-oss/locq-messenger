@@ -46,16 +46,16 @@
                         android:letterSpacing="0.06"
                         android:text="LOCQ MESH"
                         android:textColor="#F1F5F9"
-                        android:textSize="21sp"
+                        android:textSize="20sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/versionBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="v1.0.3 • AGPL-2.0 • Zero-SIM BT"
+                        android:text="v1.0.4 • Signed Vault • Cardo/Sena DMC"
                         android:textColor="#06B6D4"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -63,22 +63,52 @@
                     android:id="@+id/otaBtn"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
-                    android:text="OTA Update"
-                    android:textSize="12sp"
+                    android:layout_height="38dp"
+                    android:text="OTA"
+                    android:textSize="11sp"
                     app:backgroundTint="#1E3A5F"
-                    app:cornerRadius="20dp" />
+                    app:cornerRadius="18dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/integrityBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/pill_bg"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="5dp"
+                    android:text="SIGNED OK"
+                    android:textColor="#10B981"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/voiceCmdBtn"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="Voice Cmd: OFF"
+                    android:textSize="11sp"
+                    app:cornerRadius="18dp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/statusText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/pill_bg"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="7dp"
-                android:text="Initializing RFCOMM server..."
+                android:text="Initializing signed vault &amp; RFCOMM..."
                 android:textColor="#94A3B8"
                 android:textSize="12sp" />
 
@@ -93,7 +123,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Local Section Scanner & Radar Card -->
+        <!-- Local Radar & Cardo/Sena DMC Auto-Pair -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -112,16 +142,16 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Local Section Radar"
+                    android:text="Cardo / Sena &amp; Local Radar"
                     android:textColor="#E2E8F0"
-                    android:textSize="16sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/boostCheck"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Increased Field"
+                    android:text="Long-Range"
                     android:textColor="#10B981"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -129,22 +159,21 @@
             <com.locq.messenger.MeshRadarView
                 android:id="@+id/radarView"
                 android:layout_width="match_parent"
-                android:layout_height="240dp"
+                android:layout_height="210dp"
                 android:layout_marginTop="8dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/scanBtn"
                     android:layout_width="0dp"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:text="Scan Local Bluetooth"
+                    android:text="Scan &amp; Auto-Pair"
                     app:backgroundTint="#2563EB"
                     app:cornerRadius="12dp" />
 
@@ -152,7 +181,7 @@
                     android:id="@+id/discBtn"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="46dp"
+                    android:layout_height="44dp"
                     android:layout_marginStart="8dp"
                     android:text="Discoverable"
                     android:textColor="#06B6D4"
@@ -161,10 +190,19 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/dualRouteLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Earpiece: None • Remote Intercom: Near-Messaging"
+                android:textColor="#06B6D4"
+                android:textSize="11sp" />
+
+            <TextView
                 android:id="@+id/peersHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="8dp"
                 android:text="Discovered Devices (0)"
                 android:textColor="#94A3B8"
                 android:textSize="12sp"
@@ -178,7 +216,7 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
-        <!-- Cardo Packtalk Edge Style DMC Intercom Deck -->
+        <!-- DMC Intercom, Music Share & Universal Call Hub -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -197,9 +235,9 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Packtalk DMC Intercom"
+                    android:text="DMC Voice, Music &amp; Call Hub"
                     android:textColor="#E2E8F0"
-                    android:textSize="16sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -218,15 +256,15 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/chDownBtn"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
                     android:text="-"
                     android:textSize="18sp"
                     app:cornerRadius="12dp" />
@@ -236,17 +274,17 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:minWidth="86dp"
+                    android:minWidth="82dp"
                     android:text="CH 01"
                     android:textColor="#06B6D4"
-                    android:textSize="20sp"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/chUpBtn"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
                     android:text="+"
                     android:textSize="18sp"
                     app:cornerRadius="12dp" />
@@ -254,7 +292,7 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/dmcBtn"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:text="Join DMC"
@@ -266,39 +304,118 @@
             <com.locq.messenger.AudioMeterView
                 android:id="@+id/audioMeter"
                 android:layout_width="match_parent"
-                android:layout_height="34dp"
-                android:layout_marginTop="12dp" />
+                android:layout_height="30dp"
+                android:layout_marginTop="10dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/muteBtn"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="40dp"
                     android:layout_weight="1"
                     android:text="Mic: LIVE"
-                    app:cornerRadius="12dp" />
+                    android:textSize="12sp"
+                    app:cornerRadius="10dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/pttModeBtn"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:text="Mode: VOX"
-                    app:cornerRadius="12dp" />
+                    android:textSize="12sp"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/musicShareBtn"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Share Music"
+                    android:textSize="12sp"
+                    app:cornerRadius="10dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/duckLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Partial Mute / Audio Ducking: 100%"
+                android:textColor="#94A3B8"
+                android:textSize="11sp" />
+
+            <SeekBar
+                android:id="@+id/duckSeek"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="100"
+                android:progress="100" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/ansCallBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:text="Answer"
+                    android:textSize="11sp"
+                    app:backgroundTint="#10B981"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/rejCallBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Reject"
+                    android:textSize="11sp"
+                    app:backgroundTint="#EF4444"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/muteCallBtn"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Mute Call"
+                    android:textSize="11sp"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/shareCallBtn"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Share Call"
+                    android:textSize="11sp"
+                    app:cornerRadius="10dp" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/pttHoldBtn"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:layout_marginTop="8dp"
                 android:text="HOLD TO TALK (PTT)"
                 android:visibility="gone"
@@ -306,7 +423,7 @@
                 app:cornerRadius="12dp" />
         </LinearLayout>
 
-        <!-- E2E Encrypted Messaging & Ephemeral Inbox -->
+        <!-- Near-Messaging & Ephemeral Inbox -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -318,9 +435,9 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Ephemeral Messaging (Self-Destructing)"
+                android:text="Near-Messaging (E2E Self-Destructing)"
                 android:textColor="#E2E8F0"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -345,7 +462,7 @@
                     android:layout_height="46dp"
                     android:layout_weight="1"
                     android:background="@drawable/pill_bg"
-                    android:hint="Type message (wipes on ACK)..."
+                    android:hint="Type near-message (wipes on ACK)..."
                     android:paddingHorizontal="14dp"
                     android:textColor="#F1F5F9"
                     android:textColorHint="#64748B"

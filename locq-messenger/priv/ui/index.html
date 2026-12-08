@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LocQ Mesh — Tactical Bluetooth &amp; DMC Intercom</title>
+  <title>LocQ Mesh — Cardo/Sena DMC, Music Share &amp; Secure Comms</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,23 +12,25 @@
     <div class="brand">
       <img src="logo.svg" alt="LocQ Logo" class="brand-logo">
       <div>
-        <h1>LOCQ <span class="badge">MESH v1.0.3</span></h1>
-        <p class="subtitle">Zero-SIM Bluetooth Mesh &bull; X25519 + AES-256-GCM &bull; Cardo DMC &bull; AGPL-2.0</p>
+        <h1>LOCQ <span class="badge">MESH v1.0.4</span></h1>
+        <p class="subtitle">Cardo/Sena DMC &bull; Dual Earpiece+Intercom &bull; Music &amp; Call Share &bull; Signed Vault</p>
       </div>
     </div>
     <div class="telemetry">
       <div class="pill" id="adapterPill">Radio: <strong id="adapterName">...</strong></div>
+      <div class="pill" id="integrityPill">Integrity: <strong id="integrityState">CHECKING</strong></div>
       <div class="pill" id="chanPill">RF Ch: <strong id="rfChannel">7</strong></div>
-      <div class="pill" id="evasionPill">Evasions: <strong id="evasionCount">0</strong></div>
       <div class="pill status-ok" id="voicePill">DMC: <strong id="voiceMode">IDLE</strong></div>
+      <button id="voiceCmdBtn" class="btn primary sm">Voice Cmd: OFF</button>
       <button id="advBtn" class="btn secondary sm">Discoverable: ON</button>
     </div>
   </header>
 
   <main class="grid">
+    <!-- Panel 1: Local Section Scanner & Cardo/Sena DMC Auto-Pair -->
     <section class="card scanner-card">
       <div class="card-head">
-        <h2>Local Section Radar</h2>
+        <h2>Local Radar &amp; Cardo/Sena Auto-Sync</h2>
         <span class="tag" id="fieldBadge">STANDARD FIELD</span>
       </div>
 
@@ -39,16 +41,17 @@
         </div>
         <label class="toggle-btn">
           <input type="checkbox" id="boostToggle">
-          <span>Increased Field (Active Inquiry + 2.5&times;)</span>
+          <span>Long-Range / Increased Field (DMC Auto-Pair)</span>
         </label>
-        <button id="scanBtn" class="btn primary">Scan Local Area</button>
+        <button id="scanBtn" class="btn primary">Scan &amp; Auto-Sync</button>
+        <button id="autoReconnectBtn" class="btn secondary sm">Reconnect Vault</button>
       </div>
 
       <div class="radar-layout">
-        <canvas id="radarCanvas" width="320" height="320"></canvas>
+        <canvas id="radarCanvas" width="300" height="300"></canvas>
         <div class="peers-panel">
           <div class="nearest-box" id="nearestBox">
-            <span class="muted">Click <strong>Scan Local Area</strong> to discover real Bluetooth devices nearby.</span>
+            <span class="muted">Click <strong>Scan &amp; Auto-Sync</strong> to detect Cardo/Sena/Earpiece &amp; LocQ peers.</span>
           </div>
           <h3>Discovered Devices (<span id="peerCount">0</span>)</h3>
           <div id="peersList" class="list-scroll"></div>
@@ -56,15 +59,22 @@
       </div>
     </section>
 
+    <!-- Panel 2: Dual-Device Audio, Cardo DMC, Music Sharing & Call Control -->
     <section class="card intercom-card">
       <div class="card-head">
-        <h2>Packtalk DMC Intercom &amp; Voice</h2>
+        <h2>DMC Intercom, Music &amp; Call Hub</h2>
         <span class="tag accent" id="wsBadge">WS: CONNECTING</span>
+      </div>
+
+      <div class="form-row">
+        <select id="earpieceSelect"><option value="">Earpiece: None (Speaker)</option></select>
+        <select id="intercomSelect"><option value="">Remote TX/RX: None (Near-Msg)</option></select>
+        <button id="saveRolesBtn" class="btn secondary sm">Set Topology</button>
       </div>
 
       <div class="dmc-dial">
         <div class="channel-box">
-          <label for="dmcChannelDisplay">DMC Group Channel</label>
+          <label for="dmcChannelDisplay">DMC Channel</label>
           <div class="channel-row">
             <button id="chDown" class="btn icon">&minus;</button>
             <span id="dmcChannelDisplay" class="ch-num">CH 01</span>
@@ -72,20 +82,43 @@
           </div>
         </div>
         <div class="dmc-actions">
-          <button id="joinDmcBtn" class="btn success">Join DMC Mesh</button>
-          <button id="endCallBtn" class="btn danger">End / Leave</button>
+          <button id="joinDmcBtn" class="btn success">Join DMC</button>
+          <button id="endCallBtn" class="btn danger">Leave</button>
         </div>
       </div>
 
       <div class="voice-controls">
         <button id="muteBtn" class="btn secondary">Mic: LIVE</button>
-        <button id="pttBtn" class="btn secondary">Mode: VOX (Open Mic)</button>
-        <button id="pttHoldBtn" class="btn warning" style="display:none">HOLD TO TALK (PTT)</button>
+        <button id="pttBtn" class="btn secondary">Mode: VOX</button>
+        <button id="cancelAudioBtn" class="btn secondary">Noise Cancel: OFF</button>
+        <button id="pttHoldBtn" class="btn warning" style="display:none">HOLD TO TALK</button>
+      </div>
+
+      <div class="range-wrap">
+        <label for="partialMuteSlider">Partial Mute / Ducking: <strong id="partialMuteVal">100</strong>%</label>
+        <input type="range" id="partialMuteSlider" min="0" max="100" step="5" value="100">
+      </div>
+
+      <div class="form-row">
+        <select id="musicSource">
+          <option value="YouTube Music">YouTube Music</option>
+          <option value="Amazon Music">Amazon Music</option>
+          <option value="Local Media">Local Media</option>
+          <option value="System Audio">Any Media App</option>
+        </select>
+        <button id="musicShareBtn" class="btn primary sm">Share Music: OFF</button>
+      </div>
+
+      <div class="form-row">
+        <button id="ansCallBtn" class="btn success sm">Answer Call</button>
+        <button id="rejCallBtn" class="btn danger sm">Reject Call</button>
+        <button id="muteCallBtn" class="btn secondary sm">Mute Call</button>
+        <button id="shareCallBtn" class="btn secondary sm">Share Call: OFF</button>
       </div>
 
       <div class="audio-meter">
         <div class="meter-label">
-          <span id="callStatusText">Intercom idle &mdash; join a DMC channel or call a connected peer.</span>
+          <span id="callStatusText">Intercom &amp; Call Hub ready (Voice confirmations via Earpiece).</span>
         </div>
         <div class="meter-bars" id="meterBars">
           <span></span><span></span><span></span><span></span><span></span>
@@ -95,10 +128,11 @@
       </div>
     </section>
 
+    <!-- Panel 3: Near-Messaging (E2E Self-Destructing) & Signed Vault -->
     <section class="card msg-card">
       <div class="card-head">
-        <h2>E2E Messaging (Self-Destructing)</h2>
-        <span class="tag">NO HISTORY</span>
+        <h2>Near-Messaging &amp; Signed Vault</h2>
+        <span class="tag">ED25519 + AES-GCM</span>
       </div>
 
       <div class="form-row">
@@ -108,8 +142,8 @@
         </select>
       </div>
       <div class="form-row">
-        <input id="msgInput" placeholder="Type encrypted message (auto-wipes on ACK)...">
-        <button id="sendBtn" class="btn primary">Send E2E</button>
+        <input id="msgInput" placeholder="Near-message (E2E encrypted, wipes on ACK)...">
+        <button id="sendBtn" class="btn primary">Send Near-Msg</button>
       </div>
       <div id="sendResult" class="result-banner"></div>
 
@@ -122,13 +156,14 @@
 
       <div class="held-section">
         <div class="held-head">
-          <h3>Held Messages Store (<span id="heldCount">0</span>)</h3>
-          <button id="forwardBtn" class="btn warning">Forward Held</button>
+          <h3>Trusted Signed Vault (<span id="vaultCount">0</span>)</h3>
+          <button id="forwardBtn" class="btn warning sm">Forward Held (<span id="heldCount">0</span>)</button>
         </div>
-        <div id="heldList" class="list-scroll"></div>
+        <div id="vaultList" class="list-scroll"></div>
       </div>
     </section>
 
+    <!-- Panel 4: Mesh Links & RF Jamming Evasion -->
     <section class="card links-card">
       <div class="card-head">
         <h2>Mesh Links &amp; RF Jamming Evasion</h2>

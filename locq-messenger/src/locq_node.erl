@@ -7,7 +7,7 @@
          send/3, send_with_info/3, forward_held/0, list_held/0,
          set_edges/1, add_edge/3, remove_edge/2, edges/0, active_edges/0,
          scan_local/1, nearest_node/1, last_scan/0,
-         connect_peer/1, advertise/1,
+         connect_peer/1, auto_connect_trusted/0, identify_device/2, advertise/1,
          push_inbox/1, inbox/0, burn_inbox/1]).
 
 -define(TAB, locq_node_state).
@@ -17,6 +17,8 @@ start() ->
     _ = locq_bt_sim:start(),
     _ = locq_jamdet:start(),
     _ = locq_voicecall:start(),
+    _ = locq_vault:start(),
+    _ = locq_audio:start(),
     case ets:whereis(?TAB) of
         undefined ->
             ets:new(?TAB, [named_table, public, set]),
@@ -45,10 +47,58 @@ connect_peer(PeerId) ->
     case locq_bt:connect(PeerId) of
         {ok, Info} ->
             add_edge(local_id(), PeerId, maps:get(stability, Info, 9.0)),
-            {ok, Info};
+            Peers = maps:get(peers, last_scan(), []),
+            Name = case [maps:get(name, P, PeerId) || P <- Peers, maps:get(id, P) =:= PeerId] of
+                [N | _] -> N;
+                [] -> PeerId
+            end,
+            Kind = identify_device(Name, PeerId),
+            _ = locq_vault:save_device(#{
+                id => PeerId,
+                name => Name,
+                kind => Kind,
+                auto_connect => true
+            }),
+            {ok, Info#{kind => Kind}};
         Err ->
             Err
     end.
+
+identify_device(Name, Addr) ->
+    L = string:lowercase(binary_to_list(<<Name/binary, " ", Addr/binary>>)),
+    case contains_any(L, ["cardo", "packtalk", "freecom", "spirit"]) of
+        true -> <<"cardo_dmc">>;
+        false ->
+            case contains_any(L, ["sena", "20s", "50s", "50r", "spider"]) of
+                true -> <<"sena_mesh">>;
+                false ->
+                    case contains_any(L, ["buds", "airpods", "mdr", "wh-", "wf-", "ear", "headset", "jabra", "sony"]) of
+                        true -> <<"earpiece">>;
+                        false -> <<"bt_peer">>
+                    end
+            end
+    end.
+
+contains_any(_Str, []) -> false;
+contains_any(Str, [K | Rest]) ->
+    case string:find(Str, K) of
+        nomatch -> contains_any(Str, Rest);
+        _ -> true
+    end.
+
+auto_connect_trusted() ->
+    ok = start(),
+    Trusted = locq_vault:auto_connect_list(),
+    lists:filtermap(fun(D) ->
+        Id = maps:get(id, D),
+        case locq_bt:connect(Id) of
+            {ok, _} ->
+                add_edge(local_id(), Id, 9.0),
+                {true, Id};
+            _ ->
+                false
+        end
+    end, Trusted).
 
 advertise(Enable) ->
     ok = start(),
@@ -164,8 +214,23 @@ link_key(A, B) ->
 %% Updates mesh edges from discovered peers and returns scan summary.
 scan_local(Opts) ->
     ok = start(),
-    {ok, Peers} = locq_bt:scan(Opts),
+    {ok, RawPeers} = locq_bt:scan(Opts),
+    Peers = [P#{kind => identify_device(maps:get(name, P, <<>>), maps:get(id, P, <<>>))} || P <- RawPeers],
     Self = local_id(),
+    %% Auto-pair / auto-connect trusted devices & Cardo/Sena DMC units when boosted/auto enabled
+    TrustedIds = [maps:get(id, D) || D <- locq_vault:auto_connect_list()],
+    lists:foreach(fun(P) ->
+        Pid = maps:get(id, P),
+        Kind = maps:get(kind, P),
+        ShouldAuto = lists:member(Pid, TrustedIds) orelse (Kind =:= <<"cardo_dmc">>),
+        case ShouldAuto of
+            true ->
+                _ = locq_vault:save_device(#{id => Pid, name => maps:get(name, P, Pid), kind => Kind, auto_connect => true}),
+                _ = locq_bt:connect(Pid);
+            false ->
+                ok
+        end
+    end, Peers),
     %% Build/refresh edges from Local-Node to discovered peers
     NewEdges = [{Self, maps:get(id, P), maps:get(stability, P, 1.0)} || P <- Peers],
     %% Also connect relay-capable peers to each other if in boosted/extended mode

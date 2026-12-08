@@ -329,6 +329,79 @@ route(<<"POST">>, <<"/api/jam/clear">>, Body) ->
     locq_jamdet:clear_jam(Link),
     json_ok(locq_jamdet:status());
 
+route(<<"GET">>, <<"/api/vault/devices">>, _Body) ->
+    json_ok(#{devices => locq_vault:trusted_devices(), integrity => locq_integrity:status()});
+
+route(<<"POST">>, <<"/api/vault/autoconnect">>, _Body) ->
+    Connected = locq_node:auto_connect_trusted(),
+    json_ok(#{reconnected => Connected});
+
+route(<<"POST">>, <<"/api/vault/remove">>, Body) ->
+    Params = decode_map(Body),
+    Id = maps:get(<<"id">>, Params, <<>>),
+    _ = locq_vault:remove_device(Id),
+    json_ok(#{devices => locq_vault:trusted_devices()});
+
+route(<<"POST">>, <<"/api/audio/roles">>, Body) ->
+    Params = decode_map(Body),
+    Ear = maps:get(<<"earpiece">>, Params, none),
+    Peer = maps:get(<<"intercom_peer">>, Params, none),
+    {ok, S} = locq_audio:set_roles(Ear, Peer),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/music">>, Body) ->
+    Params = decode_map(Body),
+    Sharing = maps:get(<<"sharing">>, Params, false) =:= true,
+    Source = maps:get(<<"source">>, Params, <<"YouTube Music">>),
+    Level = maps:get(<<"level">>, Params, 100),
+    {ok, S} = locq_audio:set_music(Sharing, Source, Level),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/partial_mute">>, Body) ->
+    Params = decode_map(Body),
+    Level = maps:get(<<"level">>, Params, 30),
+    {ok, S} = locq_audio:set_partial_mute(Level),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/cancel">>, Body) ->
+    Params = decode_map(Body),
+    Cancel = maps:get(<<"cancel">>, Params, false) =:= true,
+    {ok, S} = locq_audio:set_audio_cancel(Cancel),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/call/incoming">>, Body) ->
+    Params = decode_map(Body),
+    Src = maps:get(<<"source">>, Params, <<"WhatsApp">>),
+    Caller = maps:get(<<"caller">>, Params, <<"Unknown">>),
+    {ok, S} = locq_audio:set_call(#{source => Src, caller => Caller, state => <<"ringing">>}),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/call/answer">>, _Body) ->
+    {ok, S} = locq_audio:answer_call(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/call/reject">>, _Body) ->
+    {ok, S} = locq_audio:reject_call(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/call/mute">>, Body) ->
+    Params = decode_map(Body),
+    Muted = maps:get(<<"muted">>, Params, false) =:= true,
+    {ok, S} = locq_audio:toggle_call_mute(Muted),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/audio/call/share">>, Body) ->
+    Params = decode_map(Body),
+    Share = maps:get(<<"sharing">>, Params, false) =:= true,
+    {ok, S} = locq_audio:set_call_sharing(Share),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/voice/cmd">>, Body) ->
+    Params = decode_map(Body),
+    Cmd = maps:get(<<"cmd">>, Params, <<>>),
+    {ok, S} = locq_audio:exec_voice_cmd(Cmd),
+    json_ok(S);
+
 route(_, _, _) ->
     {404, <<"text/plain">>, <<"Not Found">>}.
 
@@ -368,6 +441,9 @@ build_state() ->
         held => format_held(locq_node:list_held()),
         inbox => locq_node:inbox(),
         voice => locq_voicecall:status(),
+        audio => locq_audio:status(),
+        vault => locq_vault:trusted_devices(),
+        integrity => locq_integrity:status(),
         jamming => locq_jamdet:status()
     }.
 

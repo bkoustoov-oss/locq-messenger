@@ -1,0 +1,213 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.locq.messenger"
+4    android:versionCode="5"
+5    android:versionName="1.0.4" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission
+11-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:4:5-95
+12        android:name="android.permission.BLUETOOTH"
+12-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:4:22-65
+13        android:maxSdkVersion="30" />
+13-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:4:66-92
+14    <uses-permission
+14-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:5:5-101
+15        android:name="android.permission.BLUETOOTH_ADMIN"
+15-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:5:22-71
+16        android:maxSdkVersion="30" />
+16-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:5:72-98
+17    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+17-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:6:5-73
+17-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:6:22-70
+18    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+18-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:7:5-76
+18-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:7:22-73
+19    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+19-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:8:5-78
+19-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:8:22-75
+20    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+20-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:9:5-79
+20-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:9:22-76
+21    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+21-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:10:5-81
+21-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:10:22-78
+22    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+22-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:11:5-71
+22-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:11:22-68
+23    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+23-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:12:5-80
+23-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:12:22-77
+24    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+24-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:13:5-75
+24-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:13:22-72
+25    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+25-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:14:5-77
+25-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:14:22-74
+26    <uses-permission android:name="android.permission.INTERNET" />
+26-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:15:5-67
+26-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:15:22-64
+27    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+27-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:16:5-83
+27-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:16:22-80
+28    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+28-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:17:5-77
+28-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:17:22-74
+29
+30    <uses-feature
+30-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:19:5-87
+31        android:name="android.hardware.bluetooth"
+31-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:19:19-60
+32        android:required="true" />
+32-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:19:61-84
+33
+34    <permission
+34-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:22:5-24:47
+35        android:name="com.locq.messenger.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+35-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:23:9-81
+36        android:protectionLevel="signature" />
+36-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:24:9-44
+37
+38    <uses-permission android:name="com.locq.messenger.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+38-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:26:5-97
+38-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:26:22-94
+39
+40    <application
+40-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:21:5-55:19
+41        android:allowBackup="false"
+41-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:22:9-36
+42        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+42-->[androidx.core:core:1.13.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\75ea9556da06a2ddba1460016a6e4412\transformed\core-1.13.1\AndroidManifest.xml:28:18-86
+43        android:debuggable="true"
+44        android:extractNativeLibs="false"
+45        android:icon="@mipmap/ic_launcher"
+45-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:23:9-43
+46        android:label="LocQ Messenger"
+46-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:24:9-39
+47        android:roundIcon="@mipmap/ic_launcher_round"
+47-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:25:9-54
+48        android:supportsRtl="true"
+48-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:26:9-35
+49        android:theme="@style/Theme.Material3.Dark.NoActionBar" >
+49-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:27:9-64
+50        <activity
+50-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:28:9-35:20
+51            android:name="com.locq.messenger.MainActivity"
+51-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:29:13-41
+52            android:exported="true" >
+52-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:30:13-36
+53            <intent-filter>
+53-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:31:13-34:29
+54                <action android:name="android.intent.action.MAIN" />
+54-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:32:17-69
+54-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:32:25-66
+55
+56                <category android:name="android.intent.category.LAUNCHER" />
+56-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:33:17-77
+56-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:33:27-74
+57            </intent-filter>
+58        </activity>
+59
+60        <service
+60-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:37:9-44:19
+61            android:name="com.locq.messenger.LocQCallListener"
+61-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:38:13-45
+62            android:exported="true"
+62-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:39:13-36
+63            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+63-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:40:13-87
+64            <intent-filter>
+64-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:41:13-43:29
+65                <action android:name="android.service.notification.NotificationListenerService" />
+65-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:42:17-99
+65-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:42:25-96
+66            </intent-filter>
+67        </service>
+68
+69        <provider
+70            android:name="androidx.core.content.FileProvider"
+70-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:47:13-62
+71            android:authorities="com.locq.messenger.fileprovider"
+71-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:48:13-64
+72            android:exported="false"
+72-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:49:13-37
+73            android:grantUriPermissions="true" >
+73-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:50:13-47
+74            <meta-data
+74-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:51:13-53:54
+75                android:name="android.support.FILE_PROVIDER_PATHS"
+75-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:52:17-67
+76                android:resource="@xml/file_paths" />
+76-->D:\koustoov\LocQ\LocQ\locq-messenger\android\app\src\main\AndroidManifest.xml:53:17-51
+77        </provider>
+78        <provider
+78-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
+79            android:name="androidx.startup.InitializationProvider"
+79-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
+80            android:authorities="com.locq.messenger.androidx-startup"
+80-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
+81            android:exported="false" >
+81-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
+82            <meta-data
+82-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
+83                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+83-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
+84                android:value="androidx.startup" />
+84-->[androidx.emoji2:emoji2:1.3.0] C:\Users\Koustoov\.gradle\caches\8.9\transforms\139fef1c9d2776d43e782b25c607785b\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
+85            <meta-data
+85-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\Koustoov\.gradle\caches\8.9\transforms\64df9306e28eb24aa644527ba1e28127\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:29:13-31:52
+86                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+86-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\Koustoov\.gradle\caches\8.9\transforms\64df9306e28eb24aa644527ba1e28127\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:30:17-78
+87                android:value="androidx.startup" />
+87-->[androidx.lifecycle:lifecycle-process:2.6.2] C:\Users\Koustoov\.gradle\caches\8.9\transforms\64df9306e28eb24aa644527ba1e28127\transformed\lifecycle-process-2.6.2\AndroidManifest.xml:31:17-49
+88            <meta-data
+88-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:29:13-31:52
+89                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+89-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:30:17-85
+90                android:value="androidx.startup" />
+90-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:31:17-49
+91        </provider>
+92
+93        <receiver
+93-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:34:9-52:20
+94            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+94-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:35:13-76
+95            android:directBootAware="false"
+95-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:36:13-44
+96            android:enabled="true"
+96-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:37:13-35
+97            android:exported="true"
+97-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:38:13-36
+98            android:permission="android.permission.DUMP" >
+98-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:39:13-57
+99            <intent-filter>
+99-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:40:13-42:29
+100                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+100-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:17-91
+100-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:25-88
+101            </intent-filter>
+102            <intent-filter>
+102-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:43:13-45:29
+103                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+103-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:17-85
+103-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:25-82
+104            </intent-filter>
+105            <intent-filter>
+105-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:46:13-48:29
+106                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+106-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:17-88
+106-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:25-85
+107            </intent-filter>
+108            <intent-filter>
+108-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:49:13-51:29
+109                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+109-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:17-95
+109-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\Koustoov\.gradle\caches\8.9\transforms\a32939e4304f2e550433c222a70792ec\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:25-92
+110            </intent-filter>
+111        </receiver>
+112    </application>
+113
+114</manifest>

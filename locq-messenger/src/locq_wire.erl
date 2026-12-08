@@ -4,9 +4,12 @@
 %%   Type 2 = ACK   (delivery confirmation -> triggers self-destruct)
 %%   Type 3 = VOICE (ephemeral DMC/private audio chunk)
 %%   Type 4 = GOSSIP (neighbor link-stability table)
+%%   Type 5 = MEDIA (shared music audio chunk)
+%%   Type 6 = CALL  (shared call audio chunk)
 -module(locq_wire).
 
--export([encode_msg/2, encode_ack/1, encode_voice/2, decode/1, handle_incoming/2]).
+-export([encode_msg/2, encode_ack/1, encode_voice/2, encode_media/2, encode_call_audio/2,
+         decode/1, handle_incoming/2]).
 
 -define(MAGIC, <<"LQ">>).
 -define(VER, 1).
@@ -14,6 +17,8 @@
 -define(TYPE_ACK, 2).
 -define(TYPE_VOICE, 3).
 -define(TYPE_GOSSIP, 4).
+-define(TYPE_MEDIA, 5).
+-define(TYPE_CALL, 6).
 
 encode_msg(Msg, TTL) ->
     Id   = locq_msg:id(Msg),
@@ -33,6 +38,12 @@ encode_ack(MsgId) ->
 encode_voice(Channel, AudioBin) ->
     <<?MAGIC/binary, ?VER:8, ?TYPE_VOICE:8, Channel:8, AudioBin/binary>>.
 
+encode_media(Channel, AudioBin) ->
+    <<?MAGIC/binary, ?VER:8, ?TYPE_MEDIA:8, Channel:8, AudioBin/binary>>.
+
+encode_call_audio(Channel, AudioBin) ->
+    <<?MAGIC/binary, ?VER:8, ?TYPE_CALL:8, Channel:8, AudioBin/binary>>.
+
 decode(<<"LQ", ?VER:8, ?TYPE_MSG:8, Body/binary>>) ->
     case safe_b2t(Body) of
         {ok, {Id, From, To, TTL, Hops, IV, Tag, AAD, CT}} ->
@@ -45,6 +56,10 @@ decode(<<"LQ", ?VER:8, ?TYPE_ACK:8, MsgId/binary>>) ->
     {ok, #{type => ack, id => MsgId}};
 decode(<<"LQ", ?VER:8, ?TYPE_VOICE:8, Channel:8, AudioBin/binary>>) ->
     {ok, #{type => voice, channel => Channel, audio => AudioBin}};
+decode(<<"LQ", ?VER:8, ?TYPE_MEDIA:8, Channel:8, AudioBin/binary>>) ->
+    {ok, #{type => media, channel => Channel, audio => AudioBin}};
+decode(<<"LQ", ?VER:8, ?TYPE_CALL:8, Channel:8, AudioBin/binary>>) ->
+    {ok, #{type => call_audio, channel => Channel, audio => AudioBin}};
 decode(_) ->
     {error, invalid_frame}.
 
@@ -92,6 +107,10 @@ handle_incoming(PeerAddr, FrameBin) ->
                 M -> _ = locq_store:destroy(M), ok
             end;
         {ok, #{type := voice, channel := Chan, audio := Audio}} ->
+            locq_voicecall:on_rx_audio(PeerAddr, Chan, Audio);
+        {ok, #{type := media, channel := Chan, audio := Audio}} ->
+            locq_voicecall:on_rx_audio(PeerAddr, Chan, Audio);
+        {ok, #{type := call_audio, channel := Chan, audio := Audio}} ->
             locq_voicecall:on_rx_audio(PeerAddr, Chan, Audio);
         {error, _} ->
             ok
