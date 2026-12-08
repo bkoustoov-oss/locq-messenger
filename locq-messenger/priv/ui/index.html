@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LocQ Messenger — Real Bluetooth Mesh &amp; DMC Intercom</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>LOCQ <span class="badge">LIVE BT</span></h1>
+        <p class="subtitle">Zero-SIM Bluetooth Mesh &bull; E2E X25519 + AES-256-GCM &bull; Cardo-Style DMC</p>
+      </div>
+    </div>
+    <div class="telemetry">
+      <div class="pill" id="adapterPill">Adapter: <strong id="adapterName">...</strong></div>
+      <div class="pill" id="chanPill">RF Ch: <strong id="rfChannel">7</strong></div>
+      <div class="pill" id="evasionPill">Evasions: <strong id="evasionCount">0</strong></div>
+      <div class="pill status-ok" id="voicePill">DMC: <strong id="voiceMode">IDLE</strong></div>
+      <button id="advBtn" class="btn secondary sm">Discoverable: OFF</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Panel 1: Real Local Section Scanner & Radar (Increased Field) -->
+    <section class="card scanner-card">
+      <div class="card-head">
+        <h2>Local Bluetooth Scanner</h2>
+        <span class="tag" id="fieldBadge">STANDARD FIELD</span>
+      </div>
+
+      <div class="scan-controls">
+        <div class="range-wrap">
+          <label for="radiusSlider">Scan Radius: <strong id="radiusVal">60</strong>m <span id="effectiveRadius" class="muted"></span></label>
+          <input type="range" id="radiusSlider" min="25" max="250" step="5" value="60">
+        </div>
+        <label class="toggle-btn">
+          <input type="checkbox" id="boostToggle">
+          <span>Increased Field (Active Inquiry + 2.5&times; Range)</span>
+        </label>
+        <button id="scanBtn" class="btn primary">Scan Local Area</button>
+      </div>
+
+      <div class="radar-layout">
+        <canvas id="radarCanvas" width="320" height="320"></canvas>
+        <div class="peers-panel">
+          <div class="nearest-box" id="nearestBox">
+            <span class="muted">Click <strong>Scan Local Area</strong> to discover real Bluetooth devices nearby.</span>
+          </div>
+          <h3>Discovered Devices (<span id="peerCount">0</span>)</h3>
+          <div id="peersList" class="list-scroll"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 2: Cardo Packtalk Edge Style DMC Intercom & Real Mic Audio -->
+    <section class="card intercom-card">
+      <div class="card-head">
+        <h2>Packtalk DMC Intercom &amp; Voice</h2>
+        <span class="tag accent" id="wsBadge">WS: CONNECTING</span>
+      </div>
+
+      <div class="dmc-dial">
+        <div class="channel-box">
+          <label for="dmcChannel">DMC Group Channel</label>
+          <div class="channel-row">
+            <button id="chDown" class="btn icon">&minus;</button>
+            <span id="dmcChannelDisplay" class="ch-num">CH 01</span>
+            <button id="chUp" class="btn icon">+</button>
+          </div>
+        </div>
+        <div class="dmc-actions">
+          <button id="joinDmcBtn" class="btn success">Join DMC Mesh</button>
+          <button id="endCallBtn" class="btn danger">End / Leave</button>
+        </div>
+      </div>
+
+      <div class="voice-controls">
+        <button id="muteBtn" class="btn secondary">Mic: LIVE</button>
+        <button id="pttBtn" class="btn secondary">Mode: VOX (Open Mic)</button>
+        <button id="pttHoldBtn" class="btn primary" style="display:none">Hold to Talk (PTT)</button>
+      </div>
+
+      <div class="audio-meter">
+        <div class="meter-label">
+          <span id="callStatusText">Intercom idle &mdash; join a DMC channel or call a connected peer.</span>
+        </div>
+        <div class="meter-bars" id="meterBars">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: E2E Encrypted Messaging, Live Inbox & Hold-and-Forward -->
+    <section class="card msg-card">
+      <div class="card-head">
+        <h2>E2E Messaging (Self-Destructing)</h2>
+        <span class="tag">NO HISTORY</span>
+      </div>
+
+      <div class="form-row">
+        <input id="fromInput" value="Local-Node" placeholder="Your Node ID">
+        <select id="toSelect">
+          <option value="">-- Scan to select peer --</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <input id="msgInput" placeholder="Type encrypted message (auto-wipes on delivery)...">
+        <button id="sendBtn" class="btn primary">Send E2E</button>
+      </div>
+      <div id="sendResult" class="result-banner"></div>
+
+      <div class="held-section">
+        <div class="held-head">
+          <h3>Live Ephemeral Inbox (<span id="inboxCount">0</span>)</h3>
+        </div>
+        <div id="inboxList" class="list-scroll"></div>
+      </div>
+
+      <div class="held-section">
+        <div class="held-head">
+          <h3>Held Messages Store (<span id="heldCount">0</span>)</h3>
+          <button id="forwardBtn" class="btn warning">Forward Held</button>
+        </div>
+        <div id="heldList" class="list-scroll"></div>
+      </div>
+    </section>
+
+    <!-- Panel 4: Mesh Links & Jamming Evasion -->
+    <section class="card links-card">
+      <div class="card-head">
+        <h2>Mesh Links &amp; RF Jamming Evasion</h2>
+        <span class="tag">AUTO-REROUTE</span>
+      </div>
+
+      <div class="form-row compact">
+        <input id="edgeFrom" value="Local-Node" placeholder="Node A">
+        <input id="edgeTo" placeholder="Node B (MAC or ID)">
+        <input id="edgeStab" type="number" step="0.5" value="8.0" placeholder="Stability">
+        <button id="addEdgeBtn" class="btn secondary">Add Link</button>
+        <button id="clearEdgesBtn" class="btn danger-outline">Clear</button>
+      </div>
+
+      <div id="edgesList" class="list-scroll"></div>
+      <div id="jamStatus" class="jam-box"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

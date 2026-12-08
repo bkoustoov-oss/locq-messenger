@@ -1,0 +1,11 @@
+ebin/*.beam
+erl_crash.dump
+priv/locq_bt_win.exe
+priv/locq_bt_linux
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+.DS_Store
+Thumbs.db

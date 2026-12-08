@@ -1,0 +1,53 @@
+name: LocQ CI & Android OTA Release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  erlang-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Erlang & BlueZ dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y erlang erlang-dev erlang-eunit erlang-crypto erlang-inets libbluetooth-dev
+      - name: Compile & Run EUnit Tests
+        working-directory: locq-messenger
+        run: |
+          mkdir -p ebin
+          gcc -O2 -o priv/locq_bt_linux native/locq_bt_linux.c -lbluetooth -lpthread
+          erlc -o ebin +debug_info src/locq_bt.erl
+          erlc -o ebin -pa ebin +debug_info src/*.erl
+          EUNIT_INC=$(erl -noshell -eval 'io:format("~s", [code:lib_dir(eunit, include)]), halt().')
+          erlc -o ebin -I "$EUNIT_INC" test/*.erl
+          erl -noshell -pa ebin -eval 'case eunit:test([locq_e2e_tests, locq_mesh_tests, locq_msg_tests, locq_node_tests, locq_router_tests, locq_store_tests], [verbose]) of ok -> halt(0); _ -> halt(1) end.'
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android Debug APK (for OTA)
+        working-directory: locq-messenger/android
+        run: gradle assembleDebug
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: locq-android-apk
+          path: locq-messenger/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: locq-messenger/android/app/build/outputs/apk/debug/app-debug.apk

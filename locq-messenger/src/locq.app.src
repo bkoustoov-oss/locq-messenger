@@ -1,0 +1,10 @@
+{application, locq, [
+  {vsn, "1.0.0"},
+  {description, "Bluetooth-based messenger with hold-and-forward, E2E encryption, voice calls and self-destructing messages"},
+  {modules, []},
+  {registered, []},
+  {applications, [kernel, stdlib, crypto, inets]},
+  {mod, {locq_app, []}},
+  {licenses, ["AGPL-2.0"]},
+  {links, [{"GitHub", "https://github.com/bkoustoov-oss/locq-messenger"}]}
+]}.

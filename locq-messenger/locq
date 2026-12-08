@@ -1,0 +1,3 @@
+#!/bin/bash
+export PATH=/home/cyberps/erlang/usr/lib/erlang/bin:$PATH
+exec escript "$(dirname "$0")/locq.escript" "$@"
