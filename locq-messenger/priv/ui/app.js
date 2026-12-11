@@ -454,27 +454,20 @@ async function refreshState() {
       </div>`;
     }).join('');
 
-    // Render FM Radio State
+    // Render Hardware-Only FM Radio State
     const fm = s.fm || {};
     fmPlaying = !!fm.playing;
+    const hwAvail = !!fm.hw_available;
+    const hwMode = String(fm.hw_mode || 'none').toUpperCase();
+    $('fmHwBadge').textContent = hwAvail ? `HW: ${hwMode}` : `HW: ${hwMode === 'NONE' ? 'NO TUNER' : hwMode}`;
+    $('fmHwBadge').className = hwAvail ? 'tag boosted' : 'tag';
+    $('fmHwStatus').textContent = fm.status_msg || fm.hw_detail || 'Checking local FM tuner hardware...';
     $('fmFreqDisplay').textContent = `${Number(fm.frequency || 98.3).toFixed(1)} MHz`;
-    $('fmStationName').textContent = fm.station_name || 'FM Radio';
+    $('fmStationName').textContent = fm.playing ? `${fm.station_name} (LIVE RF)` : (fm.station_name || '98.3 MHz');
     $('fmFreqSlider').value = fm.frequency || 98.3;
     $('fmManualVal').textContent = Number(fm.frequency || 98.3).toFixed(1);
     $('shareFmBtn').textContent = fm.sharing ? 'Share to Mesh: ON' : 'Share to Mesh: OFF';
     $('shareFmBtn').className = fm.sharing ? 'btn success' : 'btn secondary';
-    const player = $('fmAudioPlayer');
-    if (fm.playing && fm.stream_url) {
-      if (lastFmUrl !== fm.stream_url) {
-        lastFmUrl = fm.stream_url;
-        player.src = fm.stream_url;
-        player.play().catch(() => {});
-      } else if (player.paused) {
-        player.play().catch(() => {});
-      }
-    } else if (!fm.playing && !player.paused) {
-      player.pause();
-    }
     const fmPresets = fm.presets || [];
     $('fmPresetsGrid').innerHTML = fmPresets.map((p, idx) => {
       const act = fm.playing && Math.abs((p.freq || 0) - (fm.frequency || 0)) < 0.2;
@@ -487,7 +480,7 @@ async function refreshState() {
     $('fmStationsList').innerHTML = fmStations.map((st) =>
       `<div class="item-row"><div><strong>${st.name}</strong><br><span class="muted">${Number(st.freq).toFixed(1)} MHz</span></div>
        <button class="btn sm success" onclick="tuneFmStation(${st.freq})">Tune</button></div>`
-    ).join('') || '<div class="muted" style="font-size:0.84rem">Tap Auto-Scan FM to discover stations.</div>';
+    ).join('') || '<div class="muted" style="font-size:0.84rem">No hardware RF stations found. Attach an RTL-SDR USB dongle (rtl_fm), Linux /dev/radio0, or pair a Cardo/Sena headset for hardware FM.</div>';
 
     // Render Open Mesh Grid (1..9)
     $('openMeshGrid').innerHTML = [1,2,3,4,5,6,7,8,9].map((ch) => {
@@ -600,26 +593,26 @@ async function refreshState() {
 
 window.tuneFmStation = async (freq) => {
   const res = await api('/api/fm/tune', 'POST', { freq: Number(freq) });
-  speakConfirmation(`Tuned ${res.station_name || freq}`);
+  speakConfirmation(res.status_msg || `Tuned ${res.station_name || freq}`);
   await refreshState();
 };
 
 $('scanFmBtn').addEventListener('click', async () => {
   $('scanFmBtn').disabled = true;
-  $('scanFmBtn').textContent = 'Scanning...';
+  $('scanFmBtn').textContent = 'Scanning HW...';
   try {
-    const res = await api('/api/fm/scan', 'POST', { country: $('fmCountry').value });
-    speakConfirmation(`Found ${(res.stations || []).length} FM stations`);
+    const res = await api('/api/fm/scan', 'POST', {});
+    speakConfirmation(res.status_msg || `Found ${(res.stations || []).length} RF FM stations`);
     await refreshState();
   } finally {
     $('scanFmBtn').disabled = false;
-    $('scanFmBtn').textContent = 'Auto-Scan FM';
+    $('scanFmBtn').textContent = 'Scan HW FM';
   }
 });
 
 $('playFmBtn').addEventListener('click', async () => {
   const res = await api('/api/fm/tune', 'POST', { freq: Number($('fmFreqSlider').value) });
-  speakConfirmation(`Playing ${res.station_name || 'FM Radio'}`);
+  speakConfirmation(res.status_msg || `Checked ${res.station_name || 'FM Radio'}`);
   await refreshState();
 });
 

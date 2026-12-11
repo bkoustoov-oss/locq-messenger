@@ -363,28 +363,28 @@ class MainActivity : AppCompatActivity() {
         fmRadio = LocQFmRadio(this) { station, playing, list, msg ->
             runOnUiThread {
                 fmFreqDisplay.text = "%.1f MHz".format(station.freq)
-                fmStationDisplay.text = if (playing) "${station.name} • LIVE" else station.name
+                fmStationDisplay.text = msg
                 fmSeek.progress = ((station.freq - 87.5) * 10).toInt().coerceIn(0, 205)
-                fmStationsHeader.text = "Nearby Stations (${list.size})"
+                fmStationsHeader.text = "RF-Detected Stations (${list.size})"
                 renderFmUi(fmPresetsContainer, fmStationsContainer)
                 statusText.text = msg
                 LocQMeshService.start(
                     this,
-                    if (playing) "FM: ${station.name} • DMC CH $dmcChannel" else "DMC CH $dmcChannel • Screen-off Ready"
+                    if (playing) "HW FM: ${station.name} • DMC CH $dmcChannel" else "DMC CH $dmcChannel • Screen-off Ready"
                 )
             }
         }
+        val initialFmReport = fmRadio.probeHardware()
+        fmStationDisplay.text = initialFmReport.summary
+        fmStationsHeader.text = "RF-Detected Stations (0)"
         renderFmUi(fmPresetsContainer, fmStationsContainer)
 
         findViewById<MaterialButton>(R.id.scanFmBtn).setOnClickListener {
-            statusText.text = "Scanning nearby FM stations..."
-            fmRadio.scanNearbyStations { _, msg ->
-                runOnUiThread {
-                    renderFmUi(fmPresetsContainer, fmStationsContainer)
-                    statusText.text = msg
-                    voiceCmd.speakConfirmation(msg)
-                }
-            }
+            val msg = fmRadio.scanHardwareStations()
+            statusText.text = msg
+            fmStationDisplay.text = msg
+            voiceCmd.speakConfirmation(msg)
+            renderFmUi(fmPresetsContainer, fmStationsContainer)
         }
         findViewById<MaterialButton>(R.id.playFmBtn).setOnClickListener {
             voiceCmd.speakConfirmation(fmRadio.playCurrent())
@@ -519,8 +519,9 @@ class MainActivity : AppCompatActivity() {
             l.contains("unmute") -> { voice.muted = false; LocQCallListener.setCallMute(this, false); musicShare.setPartialMutePercent(100); muteBtn.text = "Mic: LIVE"; voiceCmd.speakConfirmation("Unmuted") }
             l.contains("mute") -> { voice.muted = true; LocQCallListener.setCallMute(this, true); muteBtn.text = "Mic: MUTED"; voiceCmd.speakConfirmation("Muted") }
             l.contains("share music") -> musicShareBtn.performClick()
-            l.contains("scan radio") || l.contains("scan fm") -> fmRadio.scanNearbyStations { _, msg ->
-                runOnUiThread { statusText.text = msg }
+            l.contains("scan radio") || l.contains("scan fm") -> {
+                val msg = fmRadio.scanHardwareStations()
+                statusText.text = msg
                 voiceCmd.speakConfirmation(msg)
             }
             l.contains("stop radio") || l.contains("stop fm") || l.contains("radio off") ->
@@ -570,6 +571,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         stationsContainer.removeAllViews()
+        if (fmRadio.stations.isEmpty()) {
+            stationsContainer.addView(TextView(this).apply {
+                text = "Zero-internet HW-only mode: attach a USB OTG FM/RTL-SDR receiver, use OEM FM hardware (/dev/radio0), or play Cardo/Sena built-in FM."
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 12f
+                setPadding(4, 8, 4, 8)
+            })
+            return
+        }
         fmRadio.stations.forEach { st ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

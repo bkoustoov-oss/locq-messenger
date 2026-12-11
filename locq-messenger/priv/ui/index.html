@@ -150,33 +150,28 @@
     </div>
   </section>
 
-  <!-- SCREEN 4: FM RADIO -->
+  <!-- SCREEN 4: FM RADIO (HARDWARE ONLY) -->
   <section id="screen-fm" class="screen">
     <div class="grid">
       <div class="card">
         <div class="card-head">
-          <h2>FM Radio Tuner &amp; Nearby Scanner</h2>
+          <h2>Hardware FM Tuner (Zero-Internet)</h2>
           <div style="display:flex;gap:6px;align-items:center">
-            <select id="fmCountry" style="max-width:95px;padding:4px 8px">
-              <option value="IN">IN</option>
-              <option value="US">US</option>
-              <option value="GB">UK</option>
-              <option value="DE">DE</option>
-              <option value="AU">AU</option>
-            </select>
-            <button id="scanFmBtn" class="btn primary sm">Auto-Scan FM</button>
+            <span class="tag" id="fmHwBadge">PROBING HW...</span>
+            <button id="scanFmBtn" class="btn primary sm">Scan HW FM</button>
           </div>
         </div>
+        <div id="fmHwStatus" class="result-banner">Checking local FM hardware (RTL-SDR USB, Linux V4L2 /dev/radio0, or Cardo/Sena BT Bridge)...</div>
         <div class="dmc-dial">
           <div class="channel-box">
-            <label>Live Frequency &amp; Station</label>
+            <label>Tuned Frequency &amp; Signal</label>
             <div class="channel-row">
               <span id="fmFreqDisplay" class="ch-num">98.3 MHz</span>
-              <span id="fmStationName" class="muted">Radio Mirchi 98.3 FM</span>
+              <span id="fmStationName" class="muted">98.3 MHz</span>
             </div>
           </div>
           <div class="dmc-actions">
-            <button id="playFmBtn" class="btn success">Play FM</button>
+            <button id="playFmBtn" class="btn success">Play HW FM</button>
             <button id="stopFmBtn" class="btn danger">Stop</button>
             <button id="shareFmBtn" class="btn secondary">Share to Mesh: OFF</button>
           </div>
@@ -185,14 +180,13 @@
           <label for="fmFreqSlider">Manual Tune (87.5 &ndash; 108.0 MHz): <strong id="fmManualVal">98.3</strong> MHz</label>
           <input type="range" id="fmFreqSlider" min="87.5" max="108.0" step="0.1" value="98.3">
         </div>
-        <audio id="fmAudioPlayer" style="display:none"></audio>
-        <div class="held-head" style="margin-top:8px"><h3>Quick Presets (1&ndash;6)</h3></div>
+        <div class="held-head" style="margin-top:8px"><h3>Hardware Presets (1&ndash;6)</h3></div>
         <div id="fmPresetsGrid" class="ch-grid"></div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h2>Discovered Nearby Stations (<span id="fmCount">0</span>)</h2>
+          <h2>RF-Detected Stations (<span id="fmCount">0</span>)</h2>
           <span class="tag accent">VOICE: "SCAN FM" / "PRESET 1"</span>
         </div>
         <div id="fmStationsList" class="list-scroll" style="max-height:360px"></div>

@@ -26,6 +26,12 @@
         <package android:name="com.cardo.cardoapp" />
         <package android:name="com.sena.senamotorcycles" />
         <package android:name="com.sena.senautility" />
+        <package android:name="com.caf.fmradio" />
+        <package android:name="com.miui.fm" />
+        <package android:name="com.sec.android.app.fm" />
+        <package android:name="com.motorola.fmplayer" />
+        <package android:name="com.oneplus.fmradio" />
+        <package android:name="com.mediatek.FMRadio" />
     </queries>
 
     <application

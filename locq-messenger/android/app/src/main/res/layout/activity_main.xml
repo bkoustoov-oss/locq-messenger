@@ -436,7 +436,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="FM Radio Tuner &amp; Scanner"
+                            android:text="Hardware FM Tuner (Zero-Internet)"
                             android:textColor="#E2E8F0"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -444,7 +444,7 @@
                             android:id="@+id/scanFmBtn"
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
-                            android:text="Auto-Scan FM"
+                            android:text="Scan HW FM"
                             android:textSize="11sp"
                             app:backgroundTint="#2563EB"
                             app:cornerRadius="12dp" />
@@ -464,9 +464,9 @@
                         android:id="@+id/fmStationDisplay"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Radio Mirchi 98.3 FM"
+                        android:text="Probing device FM hardware (V4L2 / USB OTG / Cardo BT)..."
                         android:textColor="#94A3B8"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
 
                     <SeekBar
                         android:id="@+id/fmSeek"

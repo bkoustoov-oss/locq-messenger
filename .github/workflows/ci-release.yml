@@ -24,6 +24,7 @@ jobs:
         run: |
           mkdir -p ebin
           gcc -O2 -o priv/locq_bt_linux native/locq_bt_linux.c -lbluetooth -lpthread
+          gcc -O2 -o priv/locq_fm_linux native/locq_fm_linux.c
           erlc -o ebin +debug_info src/locq_bt.erl
           erlc -o ebin -pa ebin +debug_info src/*.erl
           EUNIT_INC=$(erl -noshell -eval 'io:format("~s", [code:lib_dir(eunit, include)]), halt().')

@@ -139,13 +139,13 @@ voice_rules() ->
         {["stop music"], fun(_) -> S = get_s(), set_music(false, maps:get(music_source, S), maps:get(music_level, S)) end},
         {["scan radio", "scan fm", "scan stations"], fun(_) ->
             {ok, Fm} = locq_fm:scan_stations(),
-            Cnt = length(maps:get(stations, Fm, [])),
-            Conf = iolist_to_binary(io_lib:format("FM scan complete: ~B stations", [Cnt])),
+            Conf = maps:get(status_msg, Fm, <<"Hardware FM scan complete">>),
             {ok, put_s((get_s())#{last_confirmation => Conf})}
         end},
         {["stop radio", "stop fm", "radio off"], fun(_) ->
-            _ = locq_fm:stop_radio(),
-            {ok, put_s((get_s())#{last_confirmation => <<"FM radio stopped">>})}
+            {ok, Fm} = locq_fm:stop_radio(),
+            Conf = maps:get(status_msg, Fm, <<"FM radio stopped">>),
+            {ok, put_s((get_s())#{last_confirmation => Conf})}
         end},
         {["share radio", "share fm", "broadcast fm"], fun(_) ->
             {ok, Fm} = locq_fm:share_fm(true),
@@ -158,8 +158,8 @@ voice_rules() ->
         {["tune ", "frequency "], fun(L) -> fm_tune_cmd(L) end},
         {["play radio", "play fm", "radio on", "fm on"], fun(_) ->
             {ok, Fm} = locq_fm:play(1),
-            StName = maps:get(station_name, Fm, <<"FM Radio">>),
-            {ok, put_s((get_s())#{last_confirmation => <<"Playing ", StName/binary>>})}
+            Conf = maps:get(status_msg, Fm, <<"FM tuner checked">>),
+            {ok, put_s((get_s())#{last_confirmation => Conf})}
         end},
         {["join dmc", "open dmc"], fun(_) ->
             {ok, _} = locq_dmc:join_dmc(1),
@@ -197,8 +197,8 @@ fm_step_station(Step) ->
             NextIdx = ((CurIdx - 1 + Step + N) rem N) + 1,
             Target = lists:nth(NextIdx, Stations),
             {ok, NewFm} = locq_fm:tune(maps:get(freq, Target)),
-            StName = maps:get(station_name, NewFm, <<"FM">>),
-            {ok, put_s((get_s())#{last_confirmation => <<"Tuned ", StName/binary>>})}
+            Conf = maps:get(status_msg, NewFm, <<"Tuned FM">>),
+            {ok, put_s((get_s())#{last_confirmation => Conf})}
     end.
 
 fm_preset_cmd(Lower) ->
@@ -207,8 +207,8 @@ fm_preset_cmd(Lower) ->
         _ -> 1
     end,
     {ok, Fm} = locq_fm:play(Idx),
-    StName = maps:get(station_name, Fm, <<"FM Preset">>),
-    {ok, put_s((get_s())#{last_confirmation => <<"Playing preset: ", StName/binary>>})}.
+    Conf = maps:get(status_msg, Fm, <<"FM preset checked">>),
+    {ok, put_s((get_s())#{last_confirmation => Conf})}.
 
 fm_tune_cmd(Lower) ->
     case re:run(Lower, "([89][0-9]\\.[0-9]|10[0-8]\\.[0-9]|[89][0-9]|10[0-8])", [{capture, all_but_first, list}]) of
@@ -218,8 +218,8 @@ fm_tune_cmd(Lower) ->
                 _ -> list_to_float(NumStr)
             end,
             {ok, Fm} = locq_fm:tune(Freq),
-            StName = maps:get(station_name, Fm, <<"FM">>),
-            {ok, put_s((get_s())#{last_confirmation => <<"Tuned ", StName/binary>>})};
+            Conf = maps:get(status_msg, Fm, <<"FM tune checked">>),
+            {ok, put_s((get_s())#{last_confirmation => Conf})};
         _ ->
             {ok, put_s((get_s())#{last_confirmation => <<"Say frequency like 98.3">>})}
     end.

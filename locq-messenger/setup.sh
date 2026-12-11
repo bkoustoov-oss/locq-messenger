@@ -106,6 +106,9 @@ build_and_test() {
   if [ -f native/locq_bt_linux.c ] && command -v gcc >/dev/null 2>&1; then
     gcc -O2 -o priv/locq_bt_linux native/locq_bt_linux.c -lbluetooth -lpthread 2>/dev/null && ok "Compiled native Linux Bluetooth port (priv/locq_bt_linux)." || warn "Could not compile priv/locq_bt_linux."
   fi
+  if [ -f native/locq_fm_linux.c ] && command -v gcc >/dev/null 2>&1; then
+    gcc -O2 -o priv/locq_fm_linux native/locq_fm_linux.c 2>/dev/null && ok "Compiled native Linux V4L2 FM tuner helper (priv/locq_fm_linux)." || warn "Could not compile priv/locq_fm_linux."
+  fi
   [ -f src/locq_bt.erl ] && erlc -o ebin +debug_info src/locq_bt.erl
   erlc -o ebin -pa ebin +debug_info src/*.erl
   ok "Compiled source modules."

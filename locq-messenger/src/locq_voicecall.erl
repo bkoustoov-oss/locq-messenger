@@ -6,7 +6,7 @@
 
 -export([start/0, join_dmc/1, leave_dmc/0, start_call/1, end_call/0,
          set_mute/1, set_ptt/1, status/0,
-         register_ws/1, unregister_ws/1, on_tx_audio/1, on_rx_audio/3]).
+         register_ws/1, unregister_ws/1, broadcast_ws_audio/1, on_tx_audio/1, on_rx_audio/3]).
 
 -define(TAB, locq_voicecall_state).
 
@@ -121,6 +121,16 @@ on_tx_audio(AudioBin) ->
             ok
     end.
 
+broadcast_ws_audio(AudioBin) ->
+    Clients = case ets:lookup(?TAB, ws_clients) of
+        [{ws_clients, L}] -> L;
+        [] -> []
+    end,
+    lists:foreach(fun(Pid) ->
+        Pid ! {ws_audio, AudioBin}
+    end, Clients),
+    ok.
+
 %% Incoming audio frame from Bluetooth peer -> forward to WebSocket browser clients.
 on_rx_audio(_PeerAddr, Chan, AudioBin) ->
     S = get_state(),
@@ -129,15 +139,6 @@ on_rx_audio(_PeerAddr, Chan, AudioBin) ->
     ShouldPlay = (Mode =:= private_call andalso Chan =:= 0) orelse
                  (Mode =:= dmc_mesh andalso Chan =:= ActiveChan),
     case ShouldPlay of
-        true ->
-            Clients = case ets:lookup(?TAB, ws_clients) of
-                [{ws_clients, L}] -> L;
-                [] -> []
-            end,
-            lists:foreach(fun(Pid) ->
-                Pid ! {ws_audio, AudioBin}
-            end, Clients),
-            ok;
-        false ->
-            ok
+        true -> broadcast_ws_audio(AudioBin);
+        false -> ok
     end.
