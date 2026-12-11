@@ -693,12 +693,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestAllPermissions() {
         val perms = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.ANSWER_PHONE_CALLS
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        } else {
             perms.add(Manifest.permission.BLUETOOTH_SCAN)
             perms.add(Manifest.permission.BLUETOOTH_CONNECT)
             perms.add(Manifest.permission.BLUETOOTH_ADVERTISE)

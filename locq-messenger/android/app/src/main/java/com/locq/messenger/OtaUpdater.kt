@@ -81,7 +81,10 @@ object OtaUpdater {
                 }
 
                 onProgress(100)
-                onStatus("Opening GitHub Release v$tag in browser for verified install...")
+                onStatus("Opening GitHub Release v$tag in browser for clean install...")
+                try {
+                    context.stopService(Intent(context, LocQMeshService::class.java))
+                } catch (_: Exception) {}
                 val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

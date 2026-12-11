@@ -1,0 +1,4 @@
+-keep class com.locq.messenger.** { *; }
+-keepclassmembers class com.locq.messenger.** { *; }
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.**

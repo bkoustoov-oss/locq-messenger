@@ -62,6 +62,8 @@ jobs:
         run: |
           gradle assembleRelease
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/locq-messenger.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/locq-messenger.apk
+          ls -lh app/build/outputs/apk/release/locq-messenger.apk
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
