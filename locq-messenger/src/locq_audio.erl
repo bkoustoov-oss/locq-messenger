@@ -124,41 +124,104 @@ set_audio_cancel(Cancel) ->
 
 exec_voice_cmd(CmdBin) ->
     Lower = string:lowercase(binary_to_list(CmdBin)),
-    case find_any(Lower, ["answer", "accept", "take call"]) of
-        true -> answer_call();
-        false ->
-            case find_any(Lower, ["reject", "decline", "end call", "hang up"]) of
-                true -> reject_call();
-                false ->
-                    case find_any(Lower, ["partial mute", "duck", "lower audio"]) of
-                        true -> set_partial_mute(30);
-                        false ->
-                            case find_any(Lower, ["unmute", "full audio"]) of
-                                true -> _ = set_partial_mute(100), toggle_call_mute(false);
-                                false ->
-                                    case find_any(Lower, ["mute", "silence"]) of
-                                        true -> _ = set_partial_mute(0), toggle_call_mute(true);
-                                        false ->
-                                            case find_any(Lower, ["cancel audio", "noise cancel"]) of
-                                                true -> set_audio_cancel(true);
-                                                false ->
-                                                    case find_any(Lower, ["share call"]) of
-                                                        true -> set_call_sharing(true);
-                                                        false ->
-                                                            case find_any(Lower, ["share music", "play music"]) of
-                                                                true -> S = get_s(), set_music(true, maps:get(music_source, S), maps:get(music_level, S));
-                                                                false ->
-                                                                    case find_any(Lower, ["stop music"]) of
-                                                                        true -> S = get_s(), set_music(false, maps:get(music_source, S), maps:get(music_level, S));
-                                                                        false -> {ok, (get_s())#{last_confirmation => <<"Command not recognized">>}}
-                                                                    end
-                                                            end
-                                                    end
-                                            end
-                                    end
-                            end
-                    end
-            end
+    dispatch_voice_rules(Lower, voice_rules()).
+
+voice_rules() ->
+    [
+        {["answer", "accept", "take call"], fun(_) -> answer_call() end},
+        {["reject", "decline", "end call", "hang up"], fun(_) -> reject_call() end},
+        {["partial mute", "duck", "lower audio"], fun(_) -> set_partial_mute(30) end},
+        {["unmute", "full audio"], fun(_) -> _ = set_partial_mute(100), toggle_call_mute(false) end},
+        {["mute", "silence"], fun(_) -> _ = set_partial_mute(0), toggle_call_mute(true) end},
+        {["cancel audio", "noise cancel"], fun(_) -> set_audio_cancel(true) end},
+        {["share call"], fun(_) -> set_call_sharing(true) end},
+        {["share music", "play music"], fun(_) -> S = get_s(), set_music(true, maps:get(music_source, S), maps:get(music_level, S)) end},
+        {["stop music"], fun(_) -> S = get_s(), set_music(false, maps:get(music_source, S), maps:get(music_level, S)) end},
+        {["scan radio", "scan fm", "scan stations"], fun(_) ->
+            {ok, Fm} = locq_fm:scan_stations(),
+            Cnt = length(maps:get(stations, Fm, [])),
+            Conf = iolist_to_binary(io_lib:format("FM scan complete: ~B stations", [Cnt])),
+            {ok, put_s((get_s())#{last_confirmation => Conf})}
+        end},
+        {["stop radio", "stop fm", "radio off"], fun(_) ->
+            _ = locq_fm:stop_radio(),
+            {ok, put_s((get_s())#{last_confirmation => <<"FM radio stopped">>})}
+        end},
+        {["share radio", "share fm", "broadcast fm"], fun(_) ->
+            {ok, Fm} = locq_fm:share_fm(true),
+            StName = maps:get(station_name, Fm, <<"FM">>),
+            {ok, put_s((get_s())#{last_confirmation => <<"Sharing ", StName/binary, " to mesh">>})}
+        end},
+        {["next station", "next fm", "skip station"], fun(_) -> fm_step_station(1) end},
+        {["previous station", "prev fm", "previous fm"], fun(_) -> fm_step_station(-1) end},
+        {["preset "], fun(L) -> fm_preset_cmd(L) end},
+        {["tune ", "frequency "], fun(L) -> fm_tune_cmd(L) end},
+        {["play radio", "play fm", "radio on", "fm on"], fun(_) ->
+            {ok, Fm} = locq_fm:play(1),
+            StName = maps:get(station_name, Fm, <<"FM Radio">>),
+            {ok, put_s((get_s())#{last_confirmation => <<"Playing ", StName/binary>>})}
+        end},
+        {["join dmc", "open dmc"], fun(_) ->
+            {ok, _} = locq_dmc:join_dmc(1),
+            {ok, put_s((get_s())#{last_confirmation => <<"DMC channel 1 active">>})}
+        end},
+        {["open mesh", "join mesh"], fun(_) ->
+            {ok, _} = locq_dmc:join_open_mesh(1),
+            {ok, put_s((get_s())#{last_confirmation => <<"Open Mesh channel 1 active">>})}
+        end},
+        {["scan channels", "auto scan"], fun(_) ->
+            _ = locq_dmc:scan_channels(),
+            {ok, put_s((get_s())#{last_confirmation => <<"Automated channel scan complete">>})}
+        end}
+    ].
+
+dispatch_voice_rules(_Lower, []) ->
+    {ok, (get_s())#{last_confirmation => <<"Command not recognized">>}};
+dispatch_voice_rules(Lower, [{Patterns, Handler} | Rest]) ->
+    case find_any(Lower, Patterns) of
+        true -> Handler(Lower);
+        false -> dispatch_voice_rules(Lower, Rest)
+    end.
+
+fm_step_station(Step) ->
+    Fm = locq_fm:status(),
+    Stations = maps:get(stations, Fm, []),
+    case Stations of
+        [] -> {ok, put_s((get_s())#{last_confirmation => <<"No FM stations scanned">>})};
+        _ ->
+            CurFreq = maps:get(frequency, Fm, 98.3),
+            N = length(Stations),
+            IdxList = [I || {I, St} <- lists:zip(lists:seq(1, N), Stations),
+                            abs(maps:get(freq, St, 0.0) - CurFreq) < 0.25],
+            CurIdx = case IdxList of [H | _] -> H; [] -> 1 end,
+            NextIdx = ((CurIdx - 1 + Step + N) rem N) + 1,
+            Target = lists:nth(NextIdx, Stations),
+            {ok, NewFm} = locq_fm:tune(maps:get(freq, Target)),
+            StName = maps:get(station_name, NewFm, <<"FM">>),
+            {ok, put_s((get_s())#{last_confirmation => <<"Tuned ", StName/binary>>})}
+    end.
+
+fm_preset_cmd(Lower) ->
+    Idx = case re:run(Lower, "preset\\s*([1-6])", [{capture, all_but_first, list}]) of
+        {match, [D]} -> list_to_integer(D);
+        _ -> 1
+    end,
+    {ok, Fm} = locq_fm:play(Idx),
+    StName = maps:get(station_name, Fm, <<"FM Preset">>),
+    {ok, put_s((get_s())#{last_confirmation => <<"Playing preset: ", StName/binary>>})}.
+
+fm_tune_cmd(Lower) ->
+    case re:run(Lower, "([89][0-9]\\.[0-9]|10[0-8]\\.[0-9]|[89][0-9]|10[0-8])", [{capture, all_but_first, list}]) of
+        {match, [NumStr]} ->
+            Freq = case string:find(NumStr, ".") of
+                nomatch -> float(list_to_integer(NumStr));
+                _ -> list_to_float(NumStr)
+            end,
+            {ok, Fm} = locq_fm:tune(Freq),
+            StName = maps:get(station_name, Fm, <<"FM">>),
+            {ok, put_s((get_s())#{last_confirmation => <<"Tuned ", StName/binary>>})};
+        _ ->
+            {ok, put_s((get_s())#{last_confirmation => <<"Say frequency like 98.3">>})}
     end.
 
 find_any(_Str, []) -> false;

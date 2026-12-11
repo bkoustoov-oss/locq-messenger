@@ -426,6 +426,38 @@ route(<<"POST">>, <<"/api/test/huge">>, _Body) ->
     {ok, Summary} = locq_huge_test:seed_huge_mesh(),
     json_ok(Summary);
 
+route(<<"POST">>, <<"/api/dmc/autoscan">>, Body) ->
+    Params = decode_map(Body),
+    En = maps:get(<<"enabled">>, Params, true) =:= true,
+    {ok, S} = locq_dmc:set_auto_scan(En),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/fm/scan">>, _Body) ->
+    {ok, S} = locq_fm:scan_stations(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/fm/tune">>, Body) ->
+    Params = decode_map(Body),
+    Freq = to_float(maps:get(<<"freq">>, Params, 98.3)),
+    {ok, S} = locq_fm:tune(Freq),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/fm/preset">>, Body) ->
+    Params = decode_map(Body),
+    Slot = maps:get(<<"slot">>, Params, 1),
+    {ok, S} = locq_fm:play(Slot),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/fm/stop">>, _Body) ->
+    {ok, S} = locq_fm:stop_radio(),
+    json_ok(S);
+
+route(<<"POST">>, <<"/api/fm/share">>, Body) ->
+    Params = decode_map(Body),
+    Share = maps:get(<<"sharing">>, Params, false) =:= true,
+    {ok, S} = locq_fm:share_fm(Share),
+    json_ok(S);
+
 route(_, _, _) ->
     {404, <<"text/plain">>, <<"Not Found">>}.
 
@@ -466,6 +498,7 @@ build_state() ->
         inbox => locq_node:inbox(),
         voice => locq_voicecall:status(),
         dmc => locq_dmc:status(),
+        fm => locq_fm:status(),
         audio => locq_audio:status(),
         vault => locq_vault:trusted_devices(),
         integrity => locq_integrity:status(),

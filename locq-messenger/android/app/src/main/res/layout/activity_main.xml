@@ -46,7 +46,7 @@
                     android:id="@+id/versionBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.0.7 • Signed • DMC + Open Mesh"
+                    android:text="v1.1.0 • Signed • Auto-DMC + FM Radio"
                     android:textColor="#06B6D4"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -386,6 +386,14 @@
                         android:textSize="11sp" />
 
                     <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Cardo/Sena Bridge: Put intercom in Phone Pairing once to link HFP/A2DP audio into LocQ Open Mesh (2.4 GHz DMC is hardware-closed)."
+                        android:textColor="#64748B"
+                        android:textSize="10sp" />
+
+                    <TextView
                         android:id="@+id/peersHeader"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -404,7 +412,139 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- SCREEN 4: COMMS (NEAR-MESSAGING, MUSIC SHARE, CALL CONTROL) -->
+            <!-- SCREEN 4: FM RADIO -->
+            <LinearLayout
+                android:id="@+id/screenFm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/card_bg"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="FM Radio Tuner &amp; Scanner"
+                            android:textColor="#E2E8F0"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/scanFmBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="Auto-Scan FM"
+                            android:textSize="11sp"
+                            app:backgroundTint="#2563EB"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/fmFreqDisplay"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="98.3 MHz"
+                        android:textColor="#06B6D4"
+                        android:textSize="28sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/fmStationDisplay"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Radio Mirchi 98.3 FM"
+                        android:textColor="#94A3B8"
+                        android:textSize="13sp" />
+
+                    <SeekBar
+                        android:id="@+id/fmSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:max="205"
+                        android:progress="108" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/playFmBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:text="Play FM"
+                            android:textColor="#042F2E"
+                            app:backgroundTint="#10B981"
+                            app:cornerRadius="12dp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/stopFmBtn"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="Stop"
+                            app:backgroundTint="#EF4444"
+                            app:cornerRadius="12dp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shareFmBtn"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="Share FM"
+                            app:cornerRadius="12dp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Presets (Voice: 'Preset 1..6', 'Scan FM', 'Next Station')"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <LinearLayout
+                        android:id="@+id/fmPresetsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal" />
+
+                    <TextView
+                        android:id="@+id/fmStationsHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Nearby Stations (6)"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/fmStationsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- SCREEN 5: COMMS (NEAR-MESSAGING, MUSIC SHARE, CALL CONTROL) -->
             <LinearLayout
                 android:id="@+id/screenComms"
                 android:layout_width="match_parent"

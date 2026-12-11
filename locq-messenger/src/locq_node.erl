@@ -20,6 +20,7 @@ start() ->
     _ = locq_vault:start(),
     _ = locq_audio:start(),
     _ = locq_dmc:start(),
+    _ = locq_fm:start(),
     case ets:whereis(?TAB) of
         undefined ->
             ets:new(?TAB, [named_table, public, set]),
@@ -67,7 +68,10 @@ connect_peer(PeerId) ->
 
 identify_device(Name, Addr) ->
     L = string:lowercase(binary_to_list(<<Name/binary, " ", Addr/binary>>)),
-    case contains_any(L, ["00:0a:9b", "00:19:01", "cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn"]) of
+    case contains_any(L, ["00:0a:9b", "00:19:01", "d4:36:39", "2c:dc:ad",
+                          "00:08:7a", "00:1b:66", "88:1b:99", "e4:6f:13", "00:1c:d8",
+                          "cardo", "packtalk", "freecom", "spirit", "sena",
+                          "20s", "30k", "50s", "50r", "spider", "interphone", "lexin", "freedconn"]) of
         true -> <<"intercom_dmc">>;
         false ->
             case contains_any(L, ["locq", "oneplus", "pixel", "galaxy", "desktop", "laptop", "ubuntu", "pc"]) of

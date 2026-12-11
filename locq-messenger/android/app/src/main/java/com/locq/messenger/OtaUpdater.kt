@@ -3,13 +3,7 @@ package com.locq.messenger
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -62,27 +56,15 @@ object OtaUpdater {
                 NotificationHelper.show(
                     context,
                     "LocQ OTA Update Available (v$tag)",
-                    "Tap OTA Update in LocQ Messenger to upgrade from v$current to v$tag."
+                    "Tap OTA Update in LocQ Messenger to download v$tag from GitHub Releases."
                 )
                 if (notifyOnlyIfAvailable) {
                     onStatus("Update v$tag available (current v$current) — tap OTA Update")
                     return@thread
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    !context.packageManager.canRequestPackageInstalls()
-                ) {
-                    onStatus("Enable 'Install unknown apps' for LocQ, then tap OTA Update again.")
-                    val permIntent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    context.startActivity(permIntent)
-                    return@thread
-                }
-
                 val assets = json.optJSONArray("assets")
-                var apkUrl: String? = null
+                var apkUrl: String? = json.optString("html_url", "").takeIf { it.isNotEmpty() }
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
@@ -98,55 +80,12 @@ object OtaUpdater {
                     return@thread
                 }
 
-                onStatus("Downloading v$tag APK...")
-                val dlConn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    setRequestProperty("User-Agent", "LocQ-Android-OTA")
-                    instanceFollowRedirects = true
-                    connectTimeout = 10000
-                    readTimeout = 20000
-                }
-                val total = dlConn.contentLength
-                val outDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-                outDir.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { it.delete() }
-                val apkFile = File(outDir, "locq-messenger-$tag.apk")
-                dlConn.inputStream.use { inp ->
-                    FileOutputStream(apkFile).use { out ->
-                        val buf = ByteArray(65536)
-                        var copied = 0L
-                        while (true) {
-                            val n = inp.read(buf)
-                            if (n <= 0) break
-                            out.write(buf, 0, n)
-                            copied += n
-                            if (total > 0) {
-                                onProgress(((copied * 100) / total).toInt().coerceIn(0, 100))
-                            }
-                        }
-                        out.flush()
-                        out.fd.sync()
-                    }
-                }
                 onProgress(100)
-
-                val uri = FileProvider.getUriForFile(
-                    context, "${context.packageName}.fileprovider", apkFile
-                )
-                val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                    data = uri
-                    putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                    putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                onStatus("Opening GitHub Release v$tag in browser for verified install...")
+                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                onStatus("Launching installer for v$tag...")
-                try {
-                    context.startActivity(installIntent)
-                } catch (_: Exception) {
-                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(viewIntent)
-                }
+                context.startActivity(browserIntent)
             } catch (e: Exception) {
                 onStatus("OTA error: ${e.message}")
             }

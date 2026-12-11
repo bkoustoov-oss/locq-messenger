@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.locq.messenger"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.locq.messenger"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 11
-        versionName = "1.0.10"
+        targetSdk = 36
+        versionCode = 12
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -20,6 +20,7 @@ android {
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
+            enableV4Signing = true
             val ksPath = System.getenv("LOCQ_KEYSTORE_PATH")
             if (!ksPath.isNullOrEmpty() && file(ksPath).exists()) {
                 storeFile = file(ksPath)

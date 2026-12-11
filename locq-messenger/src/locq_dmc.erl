@@ -3,7 +3,8 @@
 %% and scans RF channel noise/occupancy for clean DMC & Open Mesh comms.
 -module(locq_dmc).
 
--export([start/0, scan_channels/0, join_dmc/1, join_open_mesh/1, leave/0, status/0]).
+-export([start/0, scan_channels/0, auto_scan_loop/0, set_auto_scan/1,
+         join_dmc/1, join_open_mesh/1, leave/0, status/0]).
 
 -define(TAB, locq_dmc_tab).
 
@@ -12,6 +13,7 @@ start() ->
         undefined ->
             ets:new(?TAB, [named_table, public, set]),
             ets:insert(?TAB, {state, default_state()}),
+            spawn(fun() -> auto_scan_loop() end),
             ok;
         _ ->
             ok
@@ -23,8 +25,28 @@ default_state() ->
         channel => 1,
         open_mesh_channel => 1,
         auto_pair => true,
+        auto_scan => true,
+        best_channel => 7,
+        last_scan_at => os:system_time(second),
         channels => initial_channels()
     }.
+
+auto_scan_loop() ->
+    timer:sleep(5000),
+    case ets:whereis(?TAB) of
+        undefined -> ok;
+        _ ->
+            S = get_s(),
+            case maps:get(auto_scan, S, true) of
+                true  -> _ = scan_channels();
+                false -> ok
+            end,
+            auto_scan_loop()
+    end.
+
+set_auto_scan(Enabled) when is_boolean(Enabled) ->
+    S = get_s(),
+    {ok, put_s(S#{auto_scan => Enabled})}.
 
 initial_channels() ->
     [#{channel => C,
@@ -59,7 +81,14 @@ scan_channels() ->
             jammed => IsJammed
         }
     end, lists:seq(1, 15)),
-    NewS = put_s(S#{channels => Scanned}),
+    Best = lists:foldl(fun(C, Acc) ->
+        case maps:get(quality, C, 0) > maps:get(quality, Acc, 0) of true -> C; false -> Acc end
+    end, hd(Scanned), Scanned),
+    NewS = put_s(S#{
+        channels => Scanned,
+        best_channel => maps:get(channel, Best, 7),
+        last_scan_at => os:system_time(second)
+    }),
     {ok, NewS}.
 
 join_dmc(Chan) when is_integer(Chan), Chan >= 1, Chan =< 15 ->

@@ -4,8 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -33,8 +35,41 @@ class MainActivity : AppCompatActivity() {
     private lateinit var voice: LocQVoice
     private lateinit var musicShare: LocQMusicShare
     private lateinit var voiceCmd: LocQVoiceCommand
+    private lateinit var fmRadio: LocQFmRadio
     private lateinit var radarView: MeshRadarView
     private lateinit var audioMeter: AudioMeterView
+    private var fmSharing = false
+    private var helmetReceiverRegistered = false
+
+    private val meshServiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            when (intent?.action) {
+                LocQMeshService.ACTION_HELMET_CMD -> {
+                    val cmd = intent.getStringExtra(LocQMeshService.EXTRA_CMD) ?: return
+                    if (cmd == "voice trigger") {
+                        voiceCmd.ensureListening()
+                        voiceCmd.speakConfirmation("Listening for voice command")
+                    } else {
+                        val statusText = findViewById<TextView>(R.id.statusText)
+                        val dmcBtn = findViewById<MaterialButton>(R.id.dmcBtn)
+                        val muteBtn = findViewById<MaterialButton>(R.id.muteBtn)
+                        val musicShareBtn = findViewById<MaterialButton>(R.id.musicShareBtn)
+                        handleVoiceCommand(cmd, statusText, dmcBtn, muteBtn, musicShareBtn)
+                    }
+                }
+                LocQMeshService.ACTION_AUTO_TICK -> {
+                    if (!isScanning) {
+                        bt.scan(true)
+                    }
+                    val dmcChannelsContainer = findViewById<LinearLayout>(R.id.dmcChannelsContainer)
+                    val chDisplay = findViewById<TextView>(R.id.chDisplay)
+                    val dmcBadge = findViewById<TextView>(R.id.dmcStateBadge)
+                    val dmcBtn = findViewById<MaterialButton>(R.id.dmcBtn)
+                    renderDmcChannels(dmcChannelsContainer, chDisplay, dmcBadge, dmcBtn)
+                }
+            }
+        }
+    }
 
     private var activePeerAddr: String? = null
     private var dmcChannel = 1
@@ -62,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         val versionBadge = findViewById<TextView>(R.id.versionBadge)
-        versionBadge.text = "v${BuildConfig.VERSION_NAME} • Signed • DMC + Open Mesh"
+        versionBadge.text = "v${BuildConfig.VERSION_NAME} • Signed • Auto-DMC + FM Radio"
 
         val integrityBadge = findViewById<TextView>(R.id.integrityBadge)
         val integ = IntegrityVerifier.verify(this)
@@ -72,12 +107,14 @@ class MainActivity : AppCompatActivity() {
         val screenDmc = findViewById<View>(R.id.screenDmc)
         val screenOpenMesh = findViewById<View>(R.id.screenOpenMesh)
         val screenRiders = findViewById<View>(R.id.screenRiders)
+        val screenFm = findViewById<View>(R.id.screenFm)
         val screenComms = findViewById<View>(R.id.screenComms)
 
         findViewById<BottomNavigationView>(R.id.bottomNav).setOnItemSelectedListener { item ->
             screenDmc.visibility = if (item.itemId == R.id.nav_dmc) View.VISIBLE else View.GONE
             screenOpenMesh.visibility = if (item.itemId == R.id.nav_open) View.VISIBLE else View.GONE
             screenRiders.visibility = if (item.itemId == R.id.nav_riders) View.VISIBLE else View.GONE
+            screenFm.visibility = if (item.itemId == R.id.nav_fm) View.VISIBLE else View.GONE
             screenComms.visibility = if (item.itemId == R.id.nav_comms) View.VISIBLE else View.GONE
             true
         }
@@ -315,9 +352,78 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val fmFreqDisplay = findViewById<TextView>(R.id.fmFreqDisplay)
+        val fmStationDisplay = findViewById<TextView>(R.id.fmStationDisplay)
+        val fmSeek = findViewById<SeekBar>(R.id.fmSeek)
+        val fmPresetsContainer = findViewById<LinearLayout>(R.id.fmPresetsContainer)
+        val fmStationsHeader = findViewById<TextView>(R.id.fmStationsHeader)
+        val fmStationsContainer = findViewById<LinearLayout>(R.id.fmStationsContainer)
+        val shareFmBtn = findViewById<MaterialButton>(R.id.shareFmBtn)
+
+        fmRadio = LocQFmRadio(this) { station, playing, list, msg ->
+            runOnUiThread {
+                fmFreqDisplay.text = "%.1f MHz".format(station.freq)
+                fmStationDisplay.text = if (playing) "${station.name} • LIVE" else station.name
+                fmSeek.progress = ((station.freq - 87.5) * 10).toInt().coerceIn(0, 205)
+                fmStationsHeader.text = "Nearby Stations (${list.size})"
+                renderFmUi(fmPresetsContainer, fmStationsContainer)
+                statusText.text = msg
+                LocQMeshService.start(
+                    this,
+                    if (playing) "FM: ${station.name} • DMC CH $dmcChannel" else "DMC CH $dmcChannel • Screen-off Ready"
+                )
+            }
+        }
+        renderFmUi(fmPresetsContainer, fmStationsContainer)
+
+        findViewById<MaterialButton>(R.id.scanFmBtn).setOnClickListener {
+            statusText.text = "Scanning nearby FM stations..."
+            fmRadio.scanNearbyStations { _, msg ->
+                runOnUiThread {
+                    renderFmUi(fmPresetsContainer, fmStationsContainer)
+                    statusText.text = msg
+                    voiceCmd.speakConfirmation(msg)
+                }
+            }
+        }
+        findViewById<MaterialButton>(R.id.playFmBtn).setOnClickListener {
+            voiceCmd.speakConfirmation(fmRadio.playCurrent())
+        }
+        findViewById<MaterialButton>(R.id.stopFmBtn).setOnClickListener {
+            voiceCmd.speakConfirmation(fmRadio.stop())
+        }
+        shareFmBtn.setOnClickListener {
+            fmSharing = !fmSharing
+            shareFmBtn.text = if (fmSharing) "Share FM: ON" else "Share FM"
+            voiceCmd.speakConfirmation(if (fmSharing) "Sharing FM radio to mesh" else "Stopped FM share")
+        }
+        fmSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val freq = 87.5 + (progress / 10.0)
+                fmFreqDisplay.text = "%.1f MHz".format(freq)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val freq = 87.5 + ((sb?.progress ?: 108) / 10.0)
+                voiceCmd.speakConfirmation(fmRadio.tuneFrequency(freq))
+            }
+        })
+
         NotificationHelper.ensureChannel(this)
+        val filter = IntentFilter().apply {
+            addAction(LocQMeshService.ACTION_HELMET_CMD)
+            addAction(LocQMeshService.ACTION_AUTO_TICK)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(meshServiceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(meshServiceReceiver, filter)
+        }
+        helmetReceiverRegistered = true
+
         requestAllPermissions()
         bt.startServer()
+        LocQMeshService.start(this)
         OtaUpdater.checkAndInstall(this, notifyOnlyIfAvailable = true) { msg ->
             runOnUiThread { statusText.text = msg }
         }
@@ -408,13 +514,89 @@ class MainActivity : AppCompatActivity() {
         statusText.text = "Voice Cmd: \"$phrase\""
         when {
             l.contains("answer") || l.contains("accept") -> voiceCmd.speakConfirmation(LocQCallListener.answerCall(this))
-            l.contains("reject") || l.contains("decline") -> voiceCmd.speakConfirmation(LocQCallListener.rejectCall(this))
+            l.contains("reject") || l.contains("decline") || l.contains("hang up") -> voiceCmd.speakConfirmation(LocQCallListener.rejectCall(this))
             l.contains("partial mute") || l.contains("duck") -> { musicShare.setPartialMutePercent(30); voiceCmd.speakConfirmation("Partial mute 30 percent") }
             l.contains("unmute") -> { voice.muted = false; LocQCallListener.setCallMute(this, false); musicShare.setPartialMutePercent(100); muteBtn.text = "Mic: LIVE"; voiceCmd.speakConfirmation("Unmuted") }
             l.contains("mute") -> { voice.muted = true; LocQCallListener.setCallMute(this, true); muteBtn.text = "Mic: MUTED"; voiceCmd.speakConfirmation("Muted") }
             l.contains("share music") -> musicShareBtn.performClick()
+            l.contains("scan radio") || l.contains("scan fm") -> fmRadio.scanNearbyStations { _, msg ->
+                runOnUiThread { statusText.text = msg }
+                voiceCmd.speakConfirmation(msg)
+            }
+            l.contains("stop radio") || l.contains("stop fm") || l.contains("radio off") ->
+                voiceCmd.speakConfirmation(fmRadio.stop())
+            l.contains("share radio") || l.contains("share fm") -> {
+                fmSharing = true
+                findViewById<MaterialButton>(R.id.shareFmBtn).text = "Share FM: ON"
+                voiceCmd.speakConfirmation("Sharing ${fmRadio.getCurrent().name} to mesh")
+            }
+            l.contains("next station") || l.contains("next fm") ->
+                voiceCmd.speakConfirmation(fmRadio.stepStation(1))
+            l.contains("previous station") || l.contains("prev fm") ->
+                voiceCmd.speakConfirmation(fmRadio.stepStation(-1))
+            l.contains("preset") -> {
+                val idx = Regex("([1-6])").find(l)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+                voiceCmd.speakConfirmation(fmRadio.playPreset(idx))
+            }
+            l.contains("tune") || l.contains("frequency") -> {
+                val freq = Regex("([89][0-9]\\.[0-9]|10[0-8]\\.[0-9]|[89][0-9]|10[0-8])").find(l)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                if (freq != null) voiceCmd.speakConfirmation(fmRadio.tuneFrequency(freq))
+                else voiceCmd.speakConfirmation("Say a frequency like tune 98.3")
+            }
+            l.contains("play radio") || l.contains("play fm") || l.contains("radio on") ->
+                voiceCmd.speakConfirmation(fmRadio.playCurrent())
+            l.contains("open mesh") || l.contains("join mesh") ->
+                findViewById<MaterialButton>(R.id.joinOpenMeshBtn).performClick()
             l.contains("join dmc") -> if (!dmcActive) dmcBtn.performClick()
+            l.contains("scan channels") -> findViewById<MaterialButton>(R.id.scanDmcChBtn).performClick()
             l.contains("scan") -> bt.scan(true)
+        }
+    }
+
+    private fun renderFmUi(presetsContainer: LinearLayout, stationsContainer: LinearLayout) {
+        presetsContainer.removeAllViews()
+        fmRadio.presets.forEachIndexed { idx, p ->
+            presetsContainer.addView(MaterialButton(this).apply {
+                text = "P${idx + 1}\n%.1f".format(p.freq)
+                textSize = 10f
+                setPadding(4, 4, 4, 4)
+                cornerRadius = 12
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (idx < 5) 4 else 0
+                }
+                setBackgroundColor(Color.parseColor("#1E2C42"))
+                setOnClickListener { voiceCmd.speakConfirmation(fmRadio.playPreset(idx + 1)) }
+            })
+        }
+
+        stationsContainer.removeAllViews()
+        fmRadio.stations.forEach { st ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(20, 14, 20, 14)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#0C1320"))
+                    setStroke(2, Color.parseColor("#1E293B"))
+                    cornerRadius = 16f
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = 8 }
+            }
+            row.addView(TextView(this).apply {
+                text = "%.1f MHz • %s".format(st.freq, st.name)
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(MaterialButton(this).apply {
+                text = "Tune"
+                textSize = 11f
+                cornerRadius = 14
+                setBackgroundColor(Color.parseColor("#10B981"))
+                setOnClickListener { voiceCmd.speakConfirmation(fmRadio.tuneFrequency(st.freq)) }
+            })
+            stationsContainer.addView(row)
         }
     }
 
@@ -525,10 +707,15 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 100) {
             bt.startServer()
             bt.scan(true)
+            LocQMeshService.start(this)
         }
     }
 
     override fun onDestroy() {
+        if (helmetReceiverRegistered) {
+            try { unregisterReceiver(meshServiceReceiver) } catch (_: Exception) {}
+        }
+        fmRadio.stop()
         musicShare.stop()
         voiceCmd.destroy()
         voice.stop()

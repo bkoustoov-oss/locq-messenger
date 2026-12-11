@@ -13,6 +13,9 @@ let lastInboxCount = 0;
 let lastConf = '';
 let speechRec = null;
 let lastPeersDigest = '';
+let lastFmUrl = '';
+let fmPlaying = false;
+let voiceKeepAlive = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -49,20 +52,10 @@ function speakConfirmation(text) {
   }
 }
 
-// --- Voice Command Listener (Web Speech API) ---
-$('voiceCmdBtn').addEventListener('click', () => {
+// --- Voice Command Listener (Web Speech API, continuous auto-restart) ---
+function startSpeechRec() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    speakConfirmation('Voice recognition not supported in this browser.');
-    return;
-  }
-  if (speechRec) {
-    speechRec.stop();
-    speechRec = null;
-    $('voiceCmdBtn').textContent = 'Voice Cmd: OFF';
-    $('voiceCmdBtn').className = 'btn primary sm';
-    return;
-  }
+  if (!SR || !voiceKeepAlive) return;
   speechRec = new SR();
   speechRec.continuous = true;
   speechRec.interimResults = false;
@@ -72,7 +65,30 @@ $('voiceCmdBtn').addEventListener('click', () => {
     speakConfirmation(res.last_confirmation);
     await refreshState();
   };
-  speechRec.start();
+  speechRec.onerror = () => {
+    if (voiceKeepAlive) setTimeout(startSpeechRec, 500);
+  };
+  speechRec.onend = () => {
+    if (voiceKeepAlive) setTimeout(startSpeechRec, 400);
+  };
+  try { speechRec.start(); } catch (_) {}
+}
+
+$('voiceCmdBtn').addEventListener('click', () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    speakConfirmation('Voice recognition not supported in this browser.');
+    return;
+  }
+  if (voiceKeepAlive) {
+    voiceKeepAlive = false;
+    if (speechRec) { try { speechRec.stop(); } catch (_) {} speechRec = null; }
+    $('voiceCmdBtn').textContent = 'Voice Cmd: OFF';
+    $('voiceCmdBtn').className = 'btn primary sm';
+    return;
+  }
+  voiceKeepAlive = true;
+  startSpeechRec();
   $('voiceCmdBtn').textContent = 'Voice Cmd: LISTENING';
   $('voiceCmdBtn').className = 'btn success sm';
   speakConfirmation('Voice command listening active');
@@ -424,15 +440,54 @@ async function refreshState() {
     const dmc = s.dmc || {};
     $('voiceMode').textContent = `${(dmc.mode || s.voice.mode).toUpperCase()} CH ${dmc.channel || s.voice.dmc_channel}`;
 
-    // Render DMC Channel Scanner Grid (1..15)
+    // Render DMC Channel Scanner Grid (1..15) + Automated Scan Badge
     const channels = dmc.channels || [];
+    const bestCh = dmc.best_channel || 1;
+    $('autoScanBadge').textContent = dmc.auto_scan !== false ? `AUTO-SCAN: ON (BEST CH ${String(bestCh).padStart(2, '0')})` : 'AUTO-SCAN: OFF';
+    $('bestDmcLabel').textContent = `CH ${String(bestCh).padStart(2, '0')}`;
     $('dmcChannelGrid').innerHTML = channels.map((c) => {
       const isAct = dmc.mode === 'dmc' && dmc.channel === c.channel;
-      return `<div class="ch-tile ${isAct ? 'active' : (c.jammed ? 'jammed' : '')}" onclick="joinDmcChan(${c.channel})">
-        <strong>CH ${String(c.channel).padStart(2, '0')}</strong><br>
+      const isBest = !isAct && c.channel === bestCh;
+      return `<div class="ch-tile ${isAct ? 'active' : (c.jammed ? 'jammed' : (isBest ? 'best' : ''))}" onclick="joinDmcChan(${c.channel})">
+        <strong>CH ${String(c.channel).padStart(2, '0')}</strong>${isBest ? ' ★' : ''}<br>
         <span class="muted">${c.quality}% RF &bull; ${c.active_riders} riders</span>
       </div>`;
     }).join('');
+
+    // Render FM Radio State
+    const fm = s.fm || {};
+    fmPlaying = !!fm.playing;
+    $('fmFreqDisplay').textContent = `${Number(fm.frequency || 98.3).toFixed(1)} MHz`;
+    $('fmStationName').textContent = fm.station_name || 'FM Radio';
+    $('fmFreqSlider').value = fm.frequency || 98.3;
+    $('fmManualVal').textContent = Number(fm.frequency || 98.3).toFixed(1);
+    $('shareFmBtn').textContent = fm.sharing ? 'Share to Mesh: ON' : 'Share to Mesh: OFF';
+    $('shareFmBtn').className = fm.sharing ? 'btn success' : 'btn secondary';
+    const player = $('fmAudioPlayer');
+    if (fm.playing && fm.stream_url) {
+      if (lastFmUrl !== fm.stream_url) {
+        lastFmUrl = fm.stream_url;
+        player.src = fm.stream_url;
+        player.play().catch(() => {});
+      } else if (player.paused) {
+        player.play().catch(() => {});
+      }
+    } else if (!fm.playing && !player.paused) {
+      player.pause();
+    }
+    const fmPresets = fm.presets || [];
+    $('fmPresetsGrid').innerHTML = fmPresets.map((p, idx) => {
+      const act = fm.playing && Math.abs((p.freq || 0) - (fm.frequency || 0)) < 0.2;
+      return `<div class="ch-tile ${act ? 'active' : ''}" onclick="tuneFmStation(${p.freq})">
+        <strong>P${idx + 1}: ${Number(p.freq).toFixed(1)}</strong><br><span class="muted">${p.name}</span>
+      </div>`;
+    }).join('');
+    const fmStations = fm.stations || [];
+    $('fmCount').textContent = fmStations.length;
+    $('fmStationsList').innerHTML = fmStations.map((st) =>
+      `<div class="item-row"><div><strong>${st.name}</strong><br><span class="muted">${Number(st.freq).toFixed(1)} MHz</span></div>
+       <button class="btn sm success" onclick="tuneFmStation(${st.freq})">Tune</button></div>`
+    ).join('') || '<div class="muted" style="font-size:0.84rem">Tap Auto-Scan FM to discover stations.</div>';
 
     // Render Open Mesh Grid (1..9)
     $('openMeshGrid').innerHTML = [1,2,3,4,5,6,7,8,9].map((ch) => {
@@ -542,6 +597,45 @@ async function refreshState() {
     drawRadar(s.scan, edges, jammed);
   } catch (err) { console.error(err); }
 }
+
+window.tuneFmStation = async (freq) => {
+  const res = await api('/api/fm/tune', 'POST', { freq: Number(freq) });
+  speakConfirmation(`Tuned ${res.station_name || freq}`);
+  await refreshState();
+};
+
+$('scanFmBtn').addEventListener('click', async () => {
+  $('scanFmBtn').disabled = true;
+  $('scanFmBtn').textContent = 'Scanning...';
+  try {
+    const res = await api('/api/fm/scan', 'POST', { country: $('fmCountry').value });
+    speakConfirmation(`Found ${(res.stations || []).length} FM stations`);
+    await refreshState();
+  } finally {
+    $('scanFmBtn').disabled = false;
+    $('scanFmBtn').textContent = 'Auto-Scan FM';
+  }
+});
+
+$('playFmBtn').addEventListener('click', async () => {
+  const res = await api('/api/fm/tune', 'POST', { freq: Number($('fmFreqSlider').value) });
+  speakConfirmation(`Playing ${res.station_name || 'FM Radio'}`);
+  await refreshState();
+});
+
+$('stopFmBtn').addEventListener('click', async () => {
+  await api('/api/fm/stop', 'POST', {});
+  speakConfirmation('FM Radio stopped');
+  await refreshState();
+});
+
+$('shareFmBtn').addEventListener('click', async () => {
+  const res = await api('/api/fm/share', 'POST', { share: $('shareFmBtn').textContent.includes('OFF') });
+  speakConfirmation(res.sharing ? 'Sharing FM radio to mesh' : 'FM share stopped');
+  await refreshState();
+});
+
+$('fmFreqSlider').addEventListener('change', () => window.tuneFmStation(Number($('fmFreqSlider').value)));
 
 updateRadiusLabel();
 connectWS();

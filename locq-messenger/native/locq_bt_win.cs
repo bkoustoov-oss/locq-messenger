@@ -205,10 +205,11 @@ namespace LocQBtWin {
             if (IsExcludedNonComms(name, cod)) return null;
             string l = ((name ?? "") + " " + (mfgName ?? "")).ToLowerInvariant();
             string m = (mac ?? "").ToUpperInvariant();
-            // Cardo Systems OUIs (00:0A:9B, 00:19:01, etc.) & Cardo/Sena/Intercom keywords
-            if (m.StartsWith("00:0A:9B") || m.StartsWith("00:19:01") ||
-                l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") ||
-                l.Contains("sena") || l.Contains("20s") || l.Contains("30k") || l.Contains("50s") || l.Contains("50r") ||
+            // Cardo Systems OUIs (00:0A:9B, 00:19:01, D4:36:39, 2C:DC:AD) & Sena OUIs (00:08:7A, 00:1B:66, 88:1B:99, E4:6F:13, 00:1C:D8)
+            if (m.StartsWith("00:0A:9B") || m.StartsWith("00:19:01") || m.StartsWith("D4:36:39") || m.StartsWith("2C:DC:AD") ||
+                m.StartsWith("00:08:7A") || m.StartsWith("00:1B:66") || m.StartsWith("88:1B:99") || m.StartsWith("E4:6F:13") || m.StartsWith("00:1C:D8") ||
+                l.Contains("cardo") || l.Contains("packtalk") || l.Contains("freecom") || l.Contains("spirit") || l.Contains("dmc") ||
+                l.Contains("sena") || l.Contains("20s") || l.Contains("30k") || l.Contains("50s") || l.Contains("50r") || l.Contains("50c") ||
                 l.Contains("spider") || l.Contains("interphone") || l.Contains("lexin") || l.Contains("freedconn") || l.Contains("n-com")) {
                 return "intercom_dmc";
             }

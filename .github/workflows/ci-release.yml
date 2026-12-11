@@ -40,7 +40,10 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
+      - name: Install Android 16 (API 36) SDK & Build-Tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" || true
       - name: Decode Permanent Release Keystore
         if: env.HAS_KEYSTORE == 'true'
         env:

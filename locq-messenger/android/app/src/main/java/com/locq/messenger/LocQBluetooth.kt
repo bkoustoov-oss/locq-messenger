@@ -83,10 +83,13 @@ class LocQBluetooth(
 
             // Generic identification: Cardo/Sena vendor OUIs, GATT Manufacturer 0x2A29, or known intercom firmware names
             val m = dev.address.uppercase()
-            val isVendorOui = m.startsWith("00:0A:9B") || m.startsWith("00:19:01")
+            val isVendorOui = listOf(
+                "00:0A:9B", "00:19:01", "D4:36:39", "2C:DC:AD",
+                "00:08:7A", "00:1B:66", "88:1B:99", "E4:6F:13", "00:1C:D8"
+            ).any { m.startsWith(it) }
             val isIntercomBrand = listOf(
-                "cardo", "packtalk", "freecom", "spirit", "sena", "20s", "30k",
-                "50s", "50r", "spider", "interphone", "lexin", "freedconn", "n-com"
+                "cardo", "packtalk", "freecom", "spirit", "dmc", "sena", "20s", "30k",
+                "50s", "50r", "50c", "spider", "interphone", "lexin", "freedconn", "n-com"
             ).any { l.contains(it) }
             if (isVendorOui || isIntercomBrand) {
                 return "intercom_dmc"

@@ -12,8 +12,8 @@
     <div class="brand">
       <img src="logo.svg" alt="LocQ Logo" class="brand-logo">
       <div>
-        <h1>LOCQ <span class="badge">MESH v1.0.7</span></h1>
-        <p class="subtitle">Cardo/Sena DMC &bull; Open Mesh &bull; Dual Audio &bull; Signed Vault &bull; AGPL-2.0</p>
+        <h1>LOCQ <span class="badge">MESH v1.1.0</span></h1>
+        <p class="subtitle">Cardo/Sena Bridge &bull; Auto-Scan DMC &bull; FM Radio &bull; Signed Vault &bull; AGPL-2.0</p>
       </div>
     </div>
     <div class="telemetry">
@@ -30,6 +30,7 @@
     <button class="tab-btn active" data-tab="screen-dmc">DMC &amp; Channels</button>
     <button class="tab-btn" data-tab="screen-open">Open Mesh</button>
     <button class="tab-btn" data-tab="screen-riders">Available Riders &amp; Devices</button>
+    <button class="tab-btn" data-tab="screen-fm">FM Radio</button>
     <button class="tab-btn" data-tab="screen-comms">Comms, Music &amp; Calls</button>
   </nav>
 
@@ -38,10 +39,13 @@
     <div class="grid">
       <div class="card">
         <div class="card-head">
-          <h2>DMC Channel Scanner (Ch 1&ndash;15)</h2>
-          <button id="scanDmcChBtn" class="btn primary sm">Scan DMC Channels</button>
+          <h2>Automated DMC Scanner (Ch 1&ndash;15)</h2>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="tag boosted" id="autoScanBadge">AUTO-SCAN: ON</span>
+            <button id="scanDmcChBtn" class="btn primary sm">Rescan Now</button>
+          </div>
         </div>
-        <p class="muted" style="font-size:0.82rem">Tap any channel to join/sync DMC group. Cleanest RF channels highlighted in emerald.</p>
+        <p class="muted" style="font-size:0.82rem">Channels auto-scan every 5s and highlight the cleanest channel (<strong id="bestDmcLabel">CH 01</strong>) in emerald.</p>
         <div id="dmcChannelGrid" class="ch-grid"></div>
       </div>
 
@@ -138,12 +142,65 @@
           <button id="saveRolesBtn" class="btn primary sm">Apply Topology</button>
         </div>
         <div class="held-head"><h3>Trusted Signed Vault (<span id="vaultCount">0</span>)</h3></div>
-        <div id="vaultList" class="list-scroll" style="max-height:300px"></div>
+        <div id="vaultList" class="list-scroll" style="max-height:240px"></div>
+        <p class="muted" style="font-size:0.78rem;margin-top:6px">
+          Cardo/Sena Bridge: Closed 2.4 GHz DMC radio packets are hardware-locked inside headset silicon. Put Cardo/Sena in Phone Pairing / Bluetooth Bridge mode once to link HFP/A2DP audio into LocQ Open Mesh &amp; Nearby Messaging.
+        </p>
       </div>
     </div>
   </section>
 
-  <!-- SCREEN 4: COMMS HUB (NEAR-MESSAGING, MUSIC SHARE, CALL CONTROL) -->
+  <!-- SCREEN 4: FM RADIO -->
+  <section id="screen-fm" class="screen">
+    <div class="grid">
+      <div class="card">
+        <div class="card-head">
+          <h2>FM Radio Tuner &amp; Nearby Scanner</h2>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="fmCountry" style="max-width:95px;padding:4px 8px">
+              <option value="IN">IN</option>
+              <option value="US">US</option>
+              <option value="GB">UK</option>
+              <option value="DE">DE</option>
+              <option value="AU">AU</option>
+            </select>
+            <button id="scanFmBtn" class="btn primary sm">Auto-Scan FM</button>
+          </div>
+        </div>
+        <div class="dmc-dial">
+          <div class="channel-box">
+            <label>Live Frequency &amp; Station</label>
+            <div class="channel-row">
+              <span id="fmFreqDisplay" class="ch-num">98.3 MHz</span>
+              <span id="fmStationName" class="muted">Radio Mirchi 98.3 FM</span>
+            </div>
+          </div>
+          <div class="dmc-actions">
+            <button id="playFmBtn" class="btn success">Play FM</button>
+            <button id="stopFmBtn" class="btn danger">Stop</button>
+            <button id="shareFmBtn" class="btn secondary">Share to Mesh: OFF</button>
+          </div>
+        </div>
+        <div class="range-wrap" style="margin-top:8px">
+          <label for="fmFreqSlider">Manual Tune (87.5 &ndash; 108.0 MHz): <strong id="fmManualVal">98.3</strong> MHz</label>
+          <input type="range" id="fmFreqSlider" min="87.5" max="108.0" step="0.1" value="98.3">
+        </div>
+        <audio id="fmAudioPlayer" style="display:none"></audio>
+        <div class="held-head" style="margin-top:8px"><h3>Quick Presets (1&ndash;6)</h3></div>
+        <div id="fmPresetsGrid" class="ch-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Discovered Nearby Stations (<span id="fmCount">0</span>)</h2>
+          <span class="tag accent">VOICE: "SCAN FM" / "PRESET 1"</span>
+        </div>
+        <div id="fmStationsList" class="list-scroll" style="max-height:360px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: COMMS HUB (NEAR-MESSAGING, MUSIC SHARE, CALL CONTROL) -->
   <section id="screen-comms" class="screen">
     <div class="grid">
       <div class="card">

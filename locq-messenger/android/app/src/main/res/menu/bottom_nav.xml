@@ -13,6 +13,10 @@
         android:icon="@android:drawable/ic_menu_myplaces"
         android:title="Riders" />
     <item
+        android:id="@+id/nav_fm"
+        android:icon="@android:drawable/ic_media_play"
+        android:title="FM Radio" />
+    <item
         android:id="@+id/nav_comms"
         android:icon="@android:drawable/ic_btn_speak_now"
         android:title="Comms" />
